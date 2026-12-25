@@ -35,3 +35,5 @@ These are instructions and helper scripts that an AI coding assistant reads whil
 | `@google/genai` | Gemini API client | Apache-2.0 |
 
 See `package.json` for the full list.
+
+Local changes: `emil-design-eng` has its canned first reply removed and its review-format wording shortened. `taste-skill` has `disable-model-invocation: true` added, so it runs only when asked for.
