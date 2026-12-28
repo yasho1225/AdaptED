@@ -4,6 +4,7 @@ import { finalize, withoutAi } from "./finalize";
 import { GeminiError, generateJson, hasGeminiKey } from "./gemini";
 import { redactPersonalInfo } from "./privacy";
 import { buildSystemPrompt, buildUserPrompt } from "./prompt";
+import { repairBlocks } from "./repair";
 import { parseAdaptedAssignment } from "./schema";
 import type { AdaptResult, FallbackReason, LearnerProfile } from "./types";
 
@@ -26,14 +27,18 @@ export async function adaptAssignment(rawSource: string, profile: LearnerProfile
   const system = buildSystemPrompt();
   const user = buildUserPrompt(source, profile);
   const deadline = Date.now() + BUDGET_MS;
+  const parse = (data: unknown) => {
+    const a = parseAdaptedAssignment(data);
+    return a && repairBlocks(source, a);
+  };
   const timeToRetry = () => deadline - Date.now() > RETRY_NEEDS_MS;
 
   try {
     let { data, model } = await generateJson({ system, user, deadline });
-    let assignment = parseAdaptedAssignment(data);
+    let assignment = parse(data);
     if (!assignment && timeToRetry()) {
       ({ data, model } = await generateJson({ system, user: `${user}\n\nYour previous output did not match the schema. Return complete JSON with at least one section.`, deadline }));
-      assignment = parseAdaptedAssignment(data);
+      assignment = parse(data);
     }
     if (!assignment) return withoutAi(source, profile, "invalid_output", notices);
 
@@ -47,7 +52,7 @@ export async function adaptAssignment(rawSource: string, profile: LearnerProfile
           user: `${user}\n\nA fidelity check of your previous answer found problems. Fix them and return the full corrected JSON.\n${feedback}`,
           deadline,
         });
-        const fixed = parseAdaptedAssignment(retry.data);
+        const fixed = parse(retry.data);
         if (fixed && checkFidelity(source, fixed, profile.language).matchedQuestions >= report.matchedQuestions) {
           assignment = fixed;
           model = retry.model;

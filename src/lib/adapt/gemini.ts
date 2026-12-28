@@ -4,9 +4,10 @@ import { GEMINI_RESPONSE_SCHEMA } from "./schema";
 
 /**
  * Tried in order. The next one is used when a model is retired, closed to this key, busy, over its
- * limit (each model has its own), or too slow. Google closed the 2.5 models to new keys in 2026.
+ * limit (each model has its own), or too slow. 2.5 works with the team's key, but Google has
+ * closed it to accounts that never used it, so newer models stand behind it.
  */
-const MODELS = [...new Set([process.env.GEMINI_MODEL?.trim() || "gemini-3.6-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"])];
+const MODELS = [...new Set([process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash", "gemini-3.6-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"])];
 /** One call may take this long before the next model gets a turn. */
 const CALL_MS = 35_000;
 /** Not worth starting a call with less time than this. */

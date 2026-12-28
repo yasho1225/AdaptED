@@ -52,7 +52,7 @@ describe("choosing a Gemini model", () => {
     generateContent.mockResolvedValue({ text: "{}" });
     vi.stubEnv("GEMINI_MODEL", "gemini-2.5-flash");
     await (await load()).generateJson(opts);
-    vi.stubEnv("GEMINI_MODEL", "");
+    vi.stubEnv("GEMINI_MODEL", "gemini-3.6-flash");
     await (await load()).generateJson(opts);
     expect(generateContent.mock.calls.map(([c]) => Object.keys(c.config.thinkingConfig)[0])).toEqual(["thinkingBudget", "thinkingLevel"]);
   });

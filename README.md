@@ -31,7 +31,7 @@ Without a key, the three samples show **pre-made example outputs** (labelled "Pr
 | Variable | Purpose |
 | --- | --- |
 | `GEMINI_API_KEY` | Server-only Gemini key. Optional; enables live AI. |
-| `GEMINI_MODEL` | Optional model override (default `gemini-3.6-flash`; then `gemini-flash-latest` and `gemini-3.5-flash-lite` are tried if it is unavailable, over its limit, or too slow). |
+| `GEMINI_MODEL` | Optional model override (default `gemini-2.5-flash`; then `gemini-3.6-flash`, `gemini-flash-latest`, and `gemini-3.5-flash-lite` are tried if it is unavailable, over its limit, or too slow). |
 
 ## Quality checks
 
