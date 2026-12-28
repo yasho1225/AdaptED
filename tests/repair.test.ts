@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { repairBlocks } from "@/lib/adapt/repair";
-import { restoreMissingQuestions } from "@/lib/adapt/fidelity";
+import { checkFidelity, restoreMissingQuestions } from "@/lib/adapt/fidelity";
 import { parseAdaptedAssignment } from "@/lib/adapt/schema";
 import type { AdaptedAssignment, Block } from "@/lib/adapt/types";
 
@@ -57,4 +57,11 @@ describe("questions the model left out", () => {
   it("go to the end when none is there", () => {
     expect(at([{ type: "text", text: "Read." }], ["1", "2", "3"])[1].blocks.map((b) => b.number)).toEqual(["1", "2", "3"]);
   });
+});
+
+describe("a true or false question in other words", () => {
+  const source = "Cells\n\n1. T or F  All cells have a nucleus.\n2. Name one part of a plant cell.";
+  const check = (...texts: string[]) => checkFidelity(source, { ...EMPTY, sections: [{ heading: "Quiz", blocks: texts.map((text, i) => ({ type: "question" as const, number: String(i + 1), text, items: i ? undefined : ["True", "False"] })) }] }).unsure;
+  it("is found", () => expect(check("True or False: All cells have a nucleus.", "Name one part of a plant cell.")).toEqual([]));
+  it("is still reported when its statement is gone", () => expect(check("True or False:", "Name one part of a plant cell.").join()).toContain("All cells"));
 });
