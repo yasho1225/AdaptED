@@ -8,14 +8,7 @@ AdaptED's pictures are the product itself: the real sample worksheet, the real a
 - Stock photos of students are generic, and photos of real children need consent from their families.
 - Nothing on the page shows an output the product didn't make.
 
-The pictures in `public/images/` are crops of AdaptED's own interface, made by `scripts/capture-ui.mjs` (run it against `npm start` on port 3100, then convert each PNG to WebP):
-
-| File | What it shows | Where it's used |
-| --- | --- | --- |
-| `need-dyslexia.webp`, `need-adhd.webp`, `need-apd.webp`, `need-autism.webp` | The top of each adapted version | "Built on research", beside each version's kinds of help |
-| `versions.webp` | All four versions side by side, from the studio's comparison | The closing section |
-
-Re-run the script whenever the sample worksheet or the document design changes, so the pictures keep matching what the product makes.
+They are live HTML, not image files, so they always match what the product makes.
 
 The site also has a generated share image (`src/app/opengraph-image.tsx`) and icons (`src/app/icon.svg`, `src/app/apple-icon.tsx`), drawn in code.
 
@@ -24,13 +17,6 @@ The site also has a generated share image (`src/app/opengraph-image.tsx`) and ic
 Licensed photo libraries (Unsplash, Pexels, Wikimedia Commons, Openverse) could not be reached from the environment this redesign was built in: its network policy refused those hosts (HTTP 403 at the proxy). No placeholder or AI-generated "photos" were added in their place.
 
 ## If you add photography later
-
-Two places could use a photo without crowding the product:
-
-| Slot | Where | Good subject |
-| --- | --- | --- |
-| Problem | Beside "Where students get stuck" (`Stuck` in `src/components/site/sections.tsx`) | A desk with a dense printed worksheet and a pencil. Hands are fine; no faces. |
-| Closing | In place of the four-versions picture in "Bring your next lesson" (`CloseCta`) | A teacher's planning desk: lesson plans, sticky notes, a laptop. |
 
 Rules:
 

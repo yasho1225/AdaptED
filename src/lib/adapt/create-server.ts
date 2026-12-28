@@ -79,7 +79,7 @@ export async function createAssignment(req: CreateRequest): Promise<CreateResult
   let created: CreatedAssignment;
   let model: string;
   try {
-    const res = await generateJson({ system: SYSTEM, user: userPrompt(req), schema: SCHEMA, temperature: 0.5, maxOutputTokens: 4096, thinkingBudget: 1024 });
+    const res = await generateJson({ system: SYSTEM, user: userPrompt(req), schema: SCHEMA, maxOutputTokens: 8192 });
     const parsed = Created.safeParse(res.data);
     if (!parsed.success) return outline(req, "invalid_output");
     created = parsed.data;

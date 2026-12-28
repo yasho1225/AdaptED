@@ -1,23 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Atkinson_Hyperlegible_Next } from "next/font/google";
-import localFont from "next/font/local";
 import { MotionProvider } from "@/components/motion/motion-provider";
 import "./globals.css";
 
 const body = Atkinson_Hyperlegible_Next({ subsets: ["latin"], variable: "--font-body", display: "swap", adjustFontFallback: false, fallback: ["system-ui", "sans-serif"] });
-// Display face for headlines only: variable width + optical size, so big headings can be set tight and
-// condensed while everything students read stays in Atkinson Hyperlegible.
-// Bricolage Grotesque (OFL), subset to ASCII + curly quotes/dashes and weights 700–800: 75 KB instead of 131 KB.
-// Rebuild with fontTools if headlines ever need other characters (missing glyphs fall back to Atkinson).
-const display = localFont({
-  src: "./fonts/BricolageGrotesque-Variable-subset.woff2",
-  variable: "--font-display-face",
-  display: "swap",
-  weight: "700 800",
-  declarations: [{ prop: "font-stretch", value: "75% 100%" }],
-  fallback: ["system-ui", "sans-serif"],
-});
-
 const description =
   "AdaptED helps teachers turn one assignment into accessible versions for students with dyslexia, ADHD, auditory processing differences, and autism — keeping the learning goals intact and showing exactly what changed and why.";
 
@@ -30,7 +16,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#070B1D",
+  themeColor: "#0f1012",
 };
 
 /** Applies saved calm mode before paint (no flash, no motion surprise). */
@@ -38,7 +24,7 @@ const bootScript = `(function(){try{var d=document.documentElement;var c=localSt
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${body.variable} ${display.variable}`} suppressHydrationWarning>
+    <html lang="en" className={body.variable} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>

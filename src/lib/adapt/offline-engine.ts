@@ -15,6 +15,7 @@ import {
   words,
   type ParsedQuestion,
 } from "./analyze";
+import { meaningOf } from "./glossary";
 import type {
   AdaptedAssignment,
   Block,
@@ -50,6 +51,12 @@ function endSentence(s: string): string {
 /** Split only at safe clause boundaries; never cut a list or a mid-sentence clause. */
 export function shortenSentence(sentence: string, maxWords = 16, splitThen = false): string[] {
   if (words(sentence).length <= maxWords && !splitThen) return [sentence.trim()];
+  // "…the Tea Act, which allowed X." → "…the Tea Act. This allowed X." Only when the clause ends the sentence.
+  const which = sentence.match(/^([^,;]+),\s+which\s+(?!of\b)((\w+)[^,;]*)$/i);
+  if (which && words(which[1]).length >= 5 && words(which[2]).length >= 3) {
+    const plural = /^(are|were|have|do)$/i.test(which[3]);
+    return [endSentence(which[1]), endSentence(`${plural ? "These" : "This"} ${which[2]}`)];
+  }
   const boundary = splitThen
     ? /;\s+|,\s+(?=(?:and|but|so|then|and then)\s)/i
     : /;\s+|,\s+(?=(?:and|but|so)\s)/i;
@@ -92,8 +99,26 @@ function boldVerb(text: string): string {
   return text.replace(VERB, (m) => `**${m}**`);
 }
 
+/** The part of a sentence around a word: up to 14 words, cut at commas where it can be. */
+function clueFor(term: string, passages: string[], used: Set<string>): string | undefined {
+  const termRe = new RegExp(`\\b${term}`, "i");
+  const sentence = passages.flatMap((p) => splitSentences(p)).find((x) => termRe.test(x));
+  if (!sentence) return undefined;
+  const clause = sentence.split(/[,;:]\s+/).find((c) => termRe.test(c)) ?? sentence;
+  const all = clause.replace(/[.!?"”“]+$/g, "").split(/\s+/);
+  const at = all.findIndex((w) => termRe.test(w));
+  const from = all.length <= 14 ? 0 : Math.max(0, Math.min(at - 6, all.length - 14));
+  const cut = all.slice(from, from + 14);
+  const clue = `${from > 0 ? "…" : ""}${cut.join(" ")}${from + 14 < all.length ? "…" : ""}`;
+  // The same clause twice teaches nothing.
+  if (cut.length < 4 || used.has(clue)) return undefined;
+  used.add(clue);
+  return `Look for it in: "${clue}"`;
+}
+
+/** What the word means: the assignment's own definition first, then AdaptED's word list. */
 function definitionFor(term: string, passages: string[]): string | undefined {
-  const re = new RegExp(`\\b${term}\\b\\s+(?:is|are|refers to|means)\\s+([^.;]+)`, "i");
+  const re = new RegExp(`\\b${term}\\b\\s+(?:is|are|refers to|means)\\s+((?:a|an|the|any|when|how|melted|made)\\b[^.;]+)`, "i");
   for (const p of passages) {
     const m = p.match(re);
     if (m) {
@@ -101,17 +126,17 @@ function definitionFor(term: string, passages: string[]): string | undefined {
       return capitalize(def.length > 160 ? def.slice(0, 157) + "…" : def) + ".";
     }
   }
-  // No definition in the source: show the sentence where it appears, as a context clue.
-  const termRe = new RegExp(`\\b${term}`, "i");
-  for (const p of passages) {
-    const sentence = splitSentences(p).find((x) => termRe.test(x));
-    const clean = sentence?.replace(/^["“]+|["”]+$/g, "");
-    if (clean) return `In the reading: "${clean.length > 150 ? clean.slice(0, 147) + "…" : clean}"`;
-  }
-  return undefined;
+  const known = meaningOf(term);
+  return known ? `${capitalize(known)}.` : undefined;
+}
+
+/** Pure calculation, with no story and so no units: "3/4 + 1/8 =", "Simplify 12/16." */
+function isBareMath(q: ParsedQuestion): boolean {
+  return /\d/.test(q.text) && words(q.text).filter((w) => /[a-z]{2}/i.test(w)).length <= 4 && (/[=+×÷*/−-]/.test(q.text) || /\b(simplify|solve|evaluate|round|convert|factor)\b/i.test(q.text));
 }
 
 function isMath(q: ParsedQuestion): boolean {
+  if (isBareMath(q)) return true;
   return /\d/.test(q.text) && /(how many|how much|what time|solve|calculate|total|each|altogether|per|left|remain|fraction|percent|\$)/i.test(q.text);
 }
 
@@ -126,6 +151,7 @@ function iconFor(q: ParsedQuestion): CueIcon {
 function starterFor(q: ParsedQuestion): string[] {
   const t = q.text.toLowerCase().replace(/\([^)]*\)/g, "").replace(/\s+/g, " ");
   if (q.choices.length) return [];
+  if (isBareMath(q)) return ["My answer is ___."];
   if (isMath(q)) return ["The answer is ___ (write the units)."];
   const pair = t.match(/what (?:are|is) the ([a-z ]+?) and ([a-z ]+?) of /);
   if (pair) return [`The ${pair[1].trim()} are ___.`, `The ${pair[2].trim()} are ___.`];
@@ -150,6 +176,7 @@ function lengthFor(q: ParsedQuestion): string {
   if (explicit) return explicit[0];
   const t = q.text.toLowerCase();
   if (q.choices.length) return "Choose 1 answer";
+  if (isBareMath(q)) return "Show each step + the answer";
   if (isMath(q)) return "Show your work + answer with units";
   if (/\b(evidence|quote|quotation)s?\b/.test(t)) return "2–4 sentences with evidence from the text";
   if (/\b(name|list|identify)\b/.test(t)) return "A short list";
@@ -223,7 +250,13 @@ const SPOKEN_ALT: [RegExp, string][] = [
 export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAssignment {
   const has = (s: SupportId) => profile.supports.includes(s);
   const parsed = parseAssignment(source);
-  const vocab = keyVocabulary(source, 6);
+  const passageText = parsed.passages.join(" ");
+  // School words with a known meaning come first, then other long words from the reading.
+  const known = [...new Map(words(passageText).filter((w) => /^[a-z]{4,}$/i.test(w) && meaningOf(w)).map((w) => [meaningOf(w), w.toLowerCase()])).values()];
+  const key = keyVocabulary(source, 6);
+  const vocab = [...key.filter((w) => known.some((k) => meaningOf(k) === meaningOf(w)) || !meaningOf(w))];
+  for (const w of known) if (!vocab.some((v) => meaningOf(v) === meaningOf(w)) && vocab.length < 8) vocab.push(w);
+  vocab.push(...key.filter((w) => !vocab.includes(w)));
   const swaps: LanguageReplacement[] = [];
   const changes: Change[] = [];
   const teacherNotes: string[] = [];
@@ -233,7 +266,11 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
   const emph = (t: string) => (has("highlight-verbs") ? boldVerb(t) : t);
   const maxWords = has("chunked-text") ? 15 : 22;
 
-  const topic = (parsed.title ?? (vocab[0] ? capitalize(vocab[0]) : "this topic")).replace(/^(close reading|lesson|unit|worksheet|assignment|homework)\s*[:\-–—]\s*/i, "");
+  const topic = (parsed.title ?? "")
+    .replace(/^(close reading|lesson|unit|worksheet|assignment|homework)\s*[:\-–—]\s*/i, "")
+    .replace(/\s+(worksheet|practice|assignment|homework|quiz|review)$/i, "")
+    .trim();
+  const onTopic = topic ? ` about ${topic}` : "";
   const qCount = parsed.questions.filter((q) => !/[a-h]$/.test(q.label)).length || parsed.questions.length;
   const readingWords = parsed.passages.join(" ");
   const totalMinutes = (parsed.passages.length ? readMinutes(readingWords) : 0) + parsed.questions.reduce((m, q) => m + questionMinutes(q), 0);
@@ -259,9 +296,9 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
 
   // ---------- Expectations
   const expectationItems = [
-    `What I will do: ${parsed.passages.length ? "read about " + topic + " and " : ""}answer ${qCount} question${qCount === 1 ? "" : "s"}.`,
+    `What I will do: ${parsed.passages.length ? "read the text" + onTopic + " and " : ""}answer ${qCount} question${qCount === 1 ? "" : "s"}.`,
     `How much: ${parsed.questions.map((q) => `#${q.label} — ${lengthFor(q)}`).join("; ") || "complete each task"}.`,
-    `How long: about ${totalMinutes} minutes.`,
+    `How long: about ${Math.max(5, totalMinutes)} minutes.`,
     `I am finished when: every question has an answer and I checked my work.`,
     `Then I will: hand it in and read quietly or do my next task.`,
   ];
@@ -270,8 +307,17 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
   }
 
   // ---------- Vocabulary
+  const clues = new Set<string>();
+  // "What is magma?" is a question on the page, so its meaning would give the answer away; point to the reading instead.
+  const asked = (term: string) =>
+    parsed.questions.some((q) => new RegExp(`\\b(?:what (?:is|are|was|were|does)|define|meaning of|definition of)\\b[^.?]*\\b${term.replace(/s$/, "")}`, "i").test(q.text));
   const vocabBlocks: Block[] = has("vocab-preview")
-    ? vocab.map((term) => ({ type: "vocab", term, syllables: syllabify(term), definition: definitionFor(term, parsed.passages), icon: "read" as CueIcon }))
+    ? vocab
+        .map((term) => ({ type: "vocab" as const, term, syllables: syllabify(term), definition: (asked(term) ? undefined : definitionFor(term, parsed.passages)) ?? clueFor(term, parsed.passages, clues), icon: "read" as CueIcon }))
+        // A word with nothing to say about it is only clutter here; it still stands in the reading.
+        .filter((b) => b.definition)
+        .sort((a, b) => Number(a.definition!.startsWith("Look for it")) - Number(b.definition!.startsWith("Look for it")))
+        .slice(0, 6)
     : [];
   if (vocabBlocks.length) {
     changes.push({ title: "Previewed key vocabulary", detail: `Broke ${vocabBlocks.length} academic words into syllables before the reading — every term is still used in the assignment.`, barrier: barrierFor(["dyslexia"], "Long academic words"), need: "dyslexia", evidence: "udl-language" });
@@ -363,7 +409,7 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
       if (steps) supports.steps = steps;
     }
     if (isMath(q) && (has("task-chunks") || has("open-ended-scaffold") || has("chunked-text"))) {
-      supports.steps = ["Underline the numbers you need.", "Decide which operation to use and why.", "Solve, then write the answer with units."];
+      supports.steps = ["Underline the numbers you need.", "Decide which operation to use and why.", isBareMath(q) ? "Solve one step at a time, then write the answer." : "Solve, then write the answer with units."];
     }
     return {
       type: "question",
@@ -409,10 +455,13 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
   }
 
   // ---------- Example
+  const allBare = parsed.questions.length > 0 && parsed.questions.every(isBareMath);
   const allMath = parsed.questions.length > 0 && parsed.questions.filter(isMath).length >= parsed.questions.length / 2;
   const usesEvidence = parsed.questions.some((q) => /\b(evidence|quote|text)\b/i.test(q.text));
   const exampleBlock: Block | null = has("worked-example")
-    ? allMath
+    ? allBare
+      ? { type: "example", text: "Example problem (not from your assignment): 1/2 + 1/3 =", items: ["Example answer: 1/2 = 3/6 and 1/3 = 2/6. Then 3/6 + 2/6 = 5/6.", "Notice: it shows each step and then the answer."] }
+      : allMath
       ? {
           type: "example",
           text: "Example problem (not from your assignment): A recipe uses 1/2 cup of milk for one batch. How much milk is needed for 3 batches?",
@@ -445,7 +494,7 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
   if (has("predictable-structure")) {
     sections.push({
       heading: "What this is about",
-      blocks: [{ type: "text", text: `This assignment is about ${topic}.` }, ...(parsed.passages.length ? [{ type: "keyIdea" as const, text: boldFirst(splitSentences(parsed.passages[0])[0] ?? "", vocab) }] : [])],
+      blocks: [{ type: "text", text: topic ? `This assignment is about ${topic}.` : `You will ${parsed.passages.length ? "read a short text and " : ""}answer ${qCount} question${qCount === 1 ? "" : "s"}.` }, ...(parsed.passages.length ? [{ type: "keyIdea" as const, text: boldFirst(splitSentences(parsed.passages[0])[0] ?? "", vocab) }] : [])],
     });
     sections.push({
       heading: "What to do",
@@ -492,8 +541,8 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
   if (profile.expectations === "modify") teacherNotes.push("Modified expectations were requested, but offline mode keeps all questions required. Mark optional items yourself, or use the AI engine.");
 
   return {
-    title: parsed.title ? `${parsed.title}` : `${topic}`,
-    studentIntro: `This assignment is about ${topic}. ${parsed.passages.length ? "You will read a short text and " : "You will "}answer ${qCount} question${qCount === 1 ? "" : "s"}.`,
+    title: parsed.title ?? "Your assignment",
+    studentIntro: `${topic ? `This assignment is about ${topic}. ` : ""}${parsed.passages.length ? "You will read a short text and " : "You will "}answer ${qCount} question${qCount === 1 ? "" : "s"}.`,
     estimatedMinutes: has("task-chunks") || has("explicit-expectations") ? totalMinutes : undefined,
     sections,
     changes: dedupeChanges(changes),

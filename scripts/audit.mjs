@@ -2,7 +2,7 @@
 import { chromium } from "playwright";
 import { AxeBuilder } from "@axe-core/playwright";
 const out = process.argv[2] ?? "audit";
-const b = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const b = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 const VPS = [
   ["desktop", 1440, 900],
   ["laptop", 1024, 768],
@@ -16,12 +16,14 @@ for (const [name, width, height] of VPS) {
   const errors = [];
   p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   p.on("pageerror", (e) => errors.push(e.message));
-  await p.goto("http://localhost:3100", { waitUntil: "networkidle" });
-  await p.locator("#studio").scrollIntoViewIfNeeded();
-  await p.locator("#studio").getByRole("button", { name: /^Adapt for/ }).click();
-  await p.locator("#studio").getByText("Here’s the new version").waitFor({ timeout: 15000 });
+  for (const path of ["/", "/studio"]) {
+  await p.goto(`http://localhost:3100${path}`, { waitUntil: "networkidle" });
+  if (path === "/studio") {
+    await p.locator("#studio").getByRole("button", { name: /^(Adapt|Update) for/ }).click();
+  await p.locator("#studio").getByRole("button", { name: "Copy text" }).waitFor({ timeout: 15000 });
+  }
   await p.evaluate(() => scrollTo(0, 0));
-  await p.screenshot({ path: `${out}/${name}-full.png`, fullPage: true });
+  await p.screenshot({ path: `${out}/${name}${path === "/" ? "-home" : "-studio"}.png`, fullPage: true });
   // Touch layouts must meet 44px (Apple/Google guidance); pointer layouts 36px (well above WCAG 2.5.8's 24px).
   const minTarget = width < 800 ? 44 : 36;
   const report = await p.evaluate((minTarget) => {
@@ -47,13 +49,14 @@ for (const [name, width, height] of VPS) {
     return { overflow, small: small.slice(0, 40), smallCount: small.length, tiny: [...tiny].slice(0, 20), heads, imgsNoAlt, title: document.title };
   }, minTarget);
   const axe = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
-  console.log(`\n===== ${name} ${width}x${height}`);
+  console.log(`\n===== ${name} ${width}x${height} ${path}`);
   console.log("overflow:", report.overflow, "| imgs without alt:", report.imgsNoAlt, "| console errors:", errors.length ? errors : "none");
   console.log("axe:", axe.violations.map((v) => `${v.id}(${v.nodes.length})`).join(", ") || "none");
   console.log(`tap targets < ${minTarget}px tall: ${report.smallCount}`);
   report.small.forEach((s) => console.log("   ", s));
   console.log("text < 12px:", report.tiny.length ? report.tiny : "none");
   if (name === "desktop") console.log("headings:", report.heads.join(" | "));
+  }
   await ctx.close();
 }
 await b.close();

@@ -8,16 +8,16 @@ export function WhyPanel({ result }: { result: AdaptResult }) {
   const a = result.assignment;
   const f = result.fidelity;
   return (
-    <div className="grid gap-6 xl:grid-cols-[1fr_20rem]">
+    <div className="grid gap-6 @5xl:grid-cols-[1fr_18rem]">
       <div>
         <ol data-ui className="panel divide-y divide-rule">
           {a.changes.map((c, i) => {
             const src = getResearch(c.evidence);
             const tone = c.need === "all" ? "" : `need-${c.need}`;
             return (
-              <li key={i} className={cn("grid gap-3 p-5 sm:p-6 md:grid-cols-12 md:gap-6", tone)}>
-                <div className="md:col-span-5">
-                  <h4 className="text-base leading-snug">{c.title}</h4>
+              <li key={i} className={cn("grid gap-3 p-5 sm:p-6 @3xl:grid-cols-12 @3xl:gap-6", tone)}>
+                <div className="@3xl:col-span-5">
+                  <h3 className="text-base leading-snug">{c.title}</h3>
                   {c.need !== "all" && (
                     <p className="mt-1 inline-flex items-center gap-1.5 text-sm font-bold text-[color:var(--need)]">
                       <span aria-hidden className="size-2 rounded-full bg-[color:var(--need)]" />
@@ -26,7 +26,7 @@ export function WhyPanel({ result }: { result: AdaptResult }) {
                   )}
                   <p className="mt-2 text-[0.95rem] text-ink-2">{c.detail}</p>
                 </div>
-                <div className="md:col-span-3">
+                <div className="@3xl:col-span-3">
                   {c.barrier && c.barrier !== "—" && (
                     <p className="text-sm">
                       <span className="block font-bold text-ink-3">What it fixes</span>
@@ -35,7 +35,7 @@ export function WhyPanel({ result }: { result: AdaptResult }) {
                   )}
                 </div>
                 {src && (
-                  <a href={src.url} target="_blank" rel="noreferrer" className="group text-sm md:col-span-4">
+                  <a href={src.url} target="_blank" rel="noreferrer" className="group text-sm @3xl:col-span-4">
                     <span className="flex items-center gap-1 font-bold text-ink underline decoration-ink-3/60 underline-offset-[0.2em] group-hover:decoration-brand">
                       {src.label} <ArrowUpRight className="size-3.5" aria-hidden />
                       <span className="sr-only">(opens in a new tab)</span>
@@ -50,7 +50,7 @@ export function WhyPanel({ result }: { result: AdaptResult }) {
 
         {a.languageReplacements && a.languageReplacements.length > 0 && (
           <div data-ui className="panel mt-6 overflow-x-auto p-5">
-            <h4 className="font-sans text-base font-bold">Sayings made clear</h4>
+            <h3 className="font-sans text-base font-bold">Sayings made clear</h3>
             <table className="mt-3 w-full min-w-[28rem] text-left text-[0.95rem]">
               <thead className="text-sm text-ink-3">
                 <tr>
@@ -73,9 +73,9 @@ export function WhyPanel({ result }: { result: AdaptResult }) {
 
       <aside className="space-y-4">
         <div data-ui className="panel p-5">
-          <h4 className="flex items-center gap-2 font-sans text-base font-bold">
+          <h3 className="flex items-center gap-2 font-sans text-base font-bold">
             <ShieldCheck className="size-5 text-ok" aria-hidden /> Nothing was lost
-          </h4>
+          </h3>
           <p className="mt-1 text-xs text-ink-3">AdaptED checked this itself. It doesn&apos;t just trust the AI.</p>
           <dl className="mt-3 space-y-2 text-sm">
             <Row label="Questions kept" value={`${f.matchedQuestions} / ${f.originalQuestions}`} ok={f.missing.length === 0} />
@@ -88,7 +88,7 @@ export function WhyPanel({ result }: { result: AdaptResult }) {
         </div>
         {a.preserved.objectives.length > 0 && (
           <div data-ui className="panel p-5">
-            <h4 className="font-sans text-base font-bold">Same learning goals</h4>
+            <h3 className="font-sans text-base font-bold">Same learning goals</h3>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-2">
               {a.preserved.objectives.map((o, i) => (
                 <li key={i}>{o}</li>

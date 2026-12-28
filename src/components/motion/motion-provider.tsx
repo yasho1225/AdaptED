@@ -10,7 +10,7 @@ interface MotionContextValue {
   scrollToEl: (el: HTMLElement) => void;
 }
 
-const NAV_OFFSET = 88;
+const NAV_OFFSET = 64;
 
 const MotionContext = createContext<MotionContextValue>({ calm: true, setCalm: () => {}, scrollToEl: () => {} });
 

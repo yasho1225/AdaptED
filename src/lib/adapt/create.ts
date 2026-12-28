@@ -38,9 +38,9 @@ export interface CreateResult {
 export const TOPIC_MAX = 140;
 export const QUESTION_COUNTS = [3, 4, 5, 6, 8];
 export const LEVELS: { value: CreateLevel; label: string }[] = [
-  { value: "easier", label: "A bit easier" },
-  { value: "on-level", label: "On grade level" },
-  { value: "harder", label: "A bit harder" },
+  { value: "easier", label: "Easier" },
+  { value: "on-level", label: "On level" },
+  { value: "harder", label: "Harder" },
 ];
 
 export const DEFAULT_CREATE: CreateRequest = { topic: "", grade: "7", include: "reading", questions: 5, level: "on-level" };

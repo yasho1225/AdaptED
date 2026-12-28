@@ -6,7 +6,7 @@ import { AdaptedDocument } from "@/components/doc/adapted-document";
 import { OriginalDocument, barrierRanges } from "@/components/doc/original-document";
 import { detectBarriers, normalize } from "@/lib/adapt/analyze";
 import { NEEDS, writtenIn } from "@/lib/adapt/profile";
-import type { AdaptResult, Barrier, LearnerProfile } from "@/lib/adapt/types";
+import type { AdaptResult, Barrier, LearnerProfile, NeedId } from "@/lib/adapt/types";
 import { cn } from "@/lib/utils";
 
 interface Props {
@@ -16,7 +16,10 @@ interface Props {
   loading: boolean;
 }
 
-export function useBarriers(source: string, result: AdaptResult | null): Barrier[] {
+/** Both frames fill the space there is and scroll on their own, so the two versions read side by side. */
+const FRAME = "h-[70svh] min-h-[26rem] @3xl:h-auto @3xl:max-h-[calc(100dvh-16.5rem)]";
+
+function useBarriers(source: string, result: AdaptResult | null): Barrier[] {
   return useMemo(() => {
     const clean = normalize(source).trim();
     const fromResult = (result?.assignment.barriers ?? []).map((b) => ({ ...b, quote: normalize(b.quote) })).filter((b) => clean.includes(b.quote));
@@ -24,8 +27,58 @@ export function useBarriers(source: string, result: AdaptResult | null): Barrier
   }, [source, result]);
 }
 
-export function TransformView({ source, profile, result, loading }: Props) {
+/**
+ * The original, with what could get in the way highlighted and listed. Runs in the browser as the
+ * teacher types, so it is useful before anything is adapted.
+ */
+export function OriginalPane({ source, title, need, barriers: given, className }: { source: string; title: string; need: NeedId; barriers?: Barrier[]; className?: string }) {
   const [activeBarrier, setActiveBarrier] = useState<number | null>(null);
+  const found = useBarriers(source, null);
+  const barriers = given ?? found;
+  const shownRanges = useMemo(() => barrierRanges(normalize(source).trim(), barriers), [source, barriers]);
+  return (
+    <div data-ui className={cn("panel relative flex flex-col overflow-hidden", className)}>
+      <div className="flex items-center min-h-12 justify-between gap-3 px-5 py-2">
+        <h2 className="label !text-ink">{title}</h2>
+        <p className="text-sm text-ink-3">{shownRanges.length > 0 ? `${shownRanges.length} thing${shownRanges.length === 1 ? "" : "s"} could get in the way` : ""}</p>
+      </div>
+      <div className="sheet min-h-0 flex-1 overflow-y-auto rounded-none px-5 py-5 sm:px-7" tabIndex={0} aria-label={`${title}, scrollable`}>
+        {source.trim() ? <OriginalDocument text={source} barriers={barriers} need={need} activeBarrier={activeBarrier} className="text-[0.95rem] text-ink-2" /> : <p className="text-ink-3">Your assignment will show here, with anything that could get in a student’s way highlighted.</p>}
+      </div>
+      {shownRanges.length > 0 && (
+        <div className="max-h-[40%] shrink-0 overflow-y-auto px-5 py-4 sm:px-7">
+                    <ol aria-label="What could get in the way" className="space-y-2 text-sm">
+            {shownRanges.map((r, i) => {
+              const b = barriers[r.index];
+              return (
+                <li key={r.index} tabIndex={0} onMouseEnter={() => setActiveBarrier(r.index)} onMouseLeave={() => setActiveBarrier(null)} onFocus={() => setActiveBarrier(r.index)} onBlur={() => setActiveBarrier(null)} className="flex gap-2.5 rounded">
+                  <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded bg-mark-strong tnum text-xs font-bold text-sheet-ink" aria-hidden>
+                    {i + 1}
+                  </span>
+                  <span className="text-ink-2">
+                    <span className="sr-only">Problem {i + 1}: </span>
+                    {b.issue}
+                    {b.needs.length > 0 && (
+                      <span className="ml-1.5 inline-flex flex-wrap gap-1 align-middle">
+                        {b.needs.map((n) => (
+                          <span key={n} className={cn(`need-${n}`, "rounded-full bg-[color:var(--need-soft)] px-1.5 text-xs font-bold text-[color:var(--need)]")}>
+                            {NEEDS[n].shortLabel}
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function TransformView({ source, profile, result, loading }: Props) {
   const barriers = useBarriers(source, result);
   const shownRanges = useMemo(() => barrierRanges(normalize(source).trim(), barriers), [source, barriers]);
   const need = profile.needs[0];
@@ -42,55 +95,13 @@ export function TransformView({ source, profile, result, loading }: Props) {
   ];
 
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
-      {/* Two frames of the same height, each scrolling on its own: original and new version read side by side.
-          The frame is dark (you operate it); the document in it is paper (a student reads it). */}
-      <div data-ui className="panel relative flex h-[70svh] min-h-[28rem] flex-col overflow-hidden lg:h-[min(50rem,calc(100svh-7rem))]">
-        <div className="flex items-center justify-between gap-3 px-5 py-3">
-          <p className="label !text-ink">Original</p>
-          <p className="text-sm text-ink-3">
-            <span className="mark font-semibold">Highlighted</span> = could get in the way
-          </p>
-        </div>
-        <div className="sheet min-h-0 flex-1 overflow-y-auto rounded-none px-5 py-5 sm:px-7" tabIndex={0} aria-label="Original assignment">
-          <OriginalDocument text={source} barriers={barriers} need={need} activeBarrier={activeBarrier} className="text-[0.95rem] text-ink-2" />
-        </div>
-        {shownRanges.length > 0 && (
-          <div className="max-h-[40%] shrink-0 overflow-y-auto px-5 py-4 sm:px-7">
-            <p className="text-sm font-bold">What could get in the way</p>
-            <ol className="mt-2 space-y-2 text-sm">
-              {shownRanges.map((r, i) => {
-                const b = barriers[r.index];
-                return (
-                  <li key={r.index} tabIndex={0} onMouseEnter={() => setActiveBarrier(r.index)} onMouseLeave={() => setActiveBarrier(null)} onFocus={() => setActiveBarrier(r.index)} onBlur={() => setActiveBarrier(null)} className="flex gap-2.5 rounded">
-                    <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded bg-mark-strong tnum text-xs font-bold text-sheet-ink" aria-hidden>
-                      {i + 1}
-                    </span>
-                    <span className="text-ink-2">
-                      <span className="sr-only">Problem {i + 1}: </span>
-                      {b.issue}
-                      {b.needs.length > 0 && (
-                        <span className="ml-1.5 inline-flex flex-wrap gap-1 align-middle">
-                          {b.needs.map((n) => (
-                            <span key={n} className={cn(`need-${n}`, "rounded-full bg-[color:var(--need-soft)] px-1.5 text-xs font-bold text-[color:var(--need)]")}>
-                              {NEEDS[n].shortLabel}
-                            </span>
-                          ))}
-                        </span>
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
-        )}
-      </div>
+    <div className="grid gap-4 @3xl:h-full @3xl:grid-cols-2">
+      <OriginalPane source={source} title="Original" need={need} barriers={barriers} className={FRAME} />
 
-      <div data-ui className={cn("panel adapted-pane flex h-[70svh] min-h-[28rem] flex-col overflow-hidden lg:h-[min(50rem,calc(100svh-7rem))]", `need-${need}`)}>
-        <div className="flex items-center gap-2.5 px-5 py-3">
+      <div data-ui className={cn("panel adapted-pane flex flex-col overflow-hidden", FRAME, `need-${need}`)}>
+        <div className="flex min-h-12 items-center gap-2.5 px-5 py-2">
           <span aria-hidden className="size-2 shrink-0 rounded-full bg-[color:var(--need)]" />
-          <p className="label !text-ink">New version for {needLabel}</p>
+          <h2 className="label !text-ink">New version for {needLabel}</h2>
         </div>
         {result && !loading ? (
           <div className="sheet min-h-0 flex-1 overflow-y-auto rounded-none" tabIndex={0} aria-label={`New version for ${needLabel}`}>

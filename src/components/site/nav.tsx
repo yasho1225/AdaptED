@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Menu, Wind, X } from "lucide-react";
 import { useMotion } from "@/components/motion/motion-provider";
@@ -7,8 +8,8 @@ import { cn } from "@/lib/utils";
 import { Logo } from "./logo";
 
 const LINKS = [
-  ["#how", "How it works"],
-  ["#research", "Research"],
+  ["/#how", "How it works"],
+  ["/#research", "Research"],
 ] as const;
 
 /** Which section is on screen, for the nav's active link. */
@@ -29,7 +30,7 @@ function useCurrentSection() {
 }
 
 /** A plain bar: mark, two links, Calm mode, one action. On phones the links move into a menu. */
-export function Nav() {
+export function Nav({ workspace = false }: { workspace?: boolean }) {
   const { calm, setCalm } = useMotion();
   const current = useCurrentSection();
   const [open, setOpen] = useState(false);
@@ -76,26 +77,25 @@ export function Nav() {
   );
 
   return (
-    <header className="no-print sticky top-0 z-50 bg-canvas/85 backdrop-blur-md">
-      <a href="#studio" className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-4 focus:z-50 focus:bg-ink focus:px-4 focus:py-2 focus:font-bold focus:text-canvas">
-        Skip to the studio
+    <header className={cn("no-print sticky top-0 z-50", workspace ? "bg-canvas" : "bg-canvas/80 backdrop-blur-md")}>
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-4 focus:z-50 focus:bg-ink focus:px-4 focus:py-2 focus:font-bold focus:text-canvas">
+        Skip to the content
       </a>
-      <div className="container-page flex h-16 items-center justify-between gap-3">
-        <a href="#top" aria-label="AdaptED home" className="-mx-1 inline-flex min-h-11 items-center px-1">
+      <div className={cn("flex h-16 items-center justify-between gap-3", workspace ? "border-b border-rule px-4 sm:px-6" : "container-page")}>
+        <Link href="/" aria-label="AdaptED home" className="-mx-1 inline-flex min-h-11 items-center px-1">
           <Logo />
-        </a>
+        </Link>
         <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
           {LINKS.map(([href, label]) => {
-            const on = current === href.slice(1);
+            const on = current === href.slice(2);
             return (
               <a
                 key={href}
                 href={href}
                 aria-current={on ? "location" : undefined}
                 className={cn(
-                  "relative inline-flex min-h-11 items-center px-3.5 text-base font-bold transition-colors duration-200",
-                  "after:absolute after:inset-x-3.5 after:bottom-1.5 after:h-[3px] after:origin-left after:bg-brand after:transition-transform after:duration-200 after:ease-[var(--ease-out)]",
-                  on ? "text-ink after:scale-x-100" : "text-ink-2 after:scale-x-0 hover:text-ink",
+                  "inline-flex min-h-11 items-center px-3.5 text-base transition-colors duration-200",
+                  on ? "text-ink" : "text-ink-2 hover:text-ink",
                 )}
               >
                 {label}
@@ -105,9 +105,11 @@ export function Nav() {
         </nav>
         <div className="flex items-center gap-2">
           <div className="hidden md:block">{calmToggle(false)}</div>
-          <a href="#studio" className="btn btn-brand btn-sm">
-            Try it
-          </a>
+          {!workspace && (
+            <Link href="/studio" className="btn btn-primary btn-sm">
+              Try it
+            </Link>
+          )}
           <button
             ref={buttonRef}
             type="button"
@@ -125,7 +127,7 @@ export function Nav() {
         <div ref={menuRef} id="mobile-menu" className="absolute inset-x-0 top-full animate-[menu-in_200ms_var(--ease-out)] bg-surface pb-6 md:hidden">
           <nav aria-label="Main" className="container-page flex flex-col pt-2">
             {LINKS.map(([href, label]) => (
-              <a key={href} href={href} onClick={() => setOpen(false)} aria-current={current === href.slice(1) ? "location" : undefined} className="flex min-h-14 items-center text-xl font-bold text-ink aria-[current=location]:text-brand">
+              <a key={href} href={href} onClick={() => setOpen(false)} aria-current={current === href.slice(2) ? "location" : undefined} className="flex min-h-14 items-center text-xl text-ink aria-[current=location]:text-brand">
                 {label}
               </a>
             ))}

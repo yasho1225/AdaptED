@@ -16,7 +16,7 @@ const NEEDS = ["Dyslexia", "ADHD", "Auditory Processing", "Autism"];
 const results = [];
 const check = (name, ok, detail = "") => results.push(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? ` — ${detail}` : ""}`);
 
-const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const b = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
 await ctx.addInitScript(() => localStorage.setItem("adapted-calm", "true"));
 const p = await ctx.newPage();
@@ -25,9 +25,9 @@ const calls = [];
 p.on("pageerror", (e) => errors.push(e.message));
 p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 p.on("request", (r) => r.url().includes("/api/adapt") && calls.push(r.url()));
-await p.goto(base, { waitUntil: "networkidle" });
+await p.goto(`${base}/studio`, { waitUntil: "networkidle" });
 const studio = p.locator("#studio");
-const card = (need) => studio.getByRole("button", { name: new RegExp(`^${need}`) }).first();
+const card = (need) => studio.getByRole("button", { name: need, exact: true });
 const keptText = () => studio.locator("dl > div", { hasText: "Questions kept" }).innerText().then((t) => t.replace(/\s+/g, " "));
 const allKept = (t) => {
   const m = t.match(/(\d+) of (\d+)/);
@@ -40,8 +40,8 @@ async function onlyNeed(need) {
   for (const other of NEEDS.filter((n) => n !== need)) if ((await card(other).getAttribute("aria-pressed")) === "true") await card(other).click();
 }
 async function adapt() {
-  await studio.getByRole("button", { name: /^Adapt for/ }).click();
-  await p.waitForFunction(() => document.querySelector("#studio [aria-busy]")?.getAttribute("aria-busy") === "false" && document.body.innerText.includes("Here’s the new version"), null, { timeout: 45000 });
+  await studio.getByRole("button", { name: /^(Adapt|Update) for/ }).click();
+  await p.waitForFunction(() => document.querySelector("#studio > [aria-busy]")?.getAttribute("aria-busy") === "false" && document.body.innerText.includes("Copy text"), null, { timeout: 45000 });
 }
 
 // 1. Pre-made: every sample × need, no server request. Also keeps each sample's text for part 3.
@@ -69,7 +69,7 @@ await adapt();
 let badge = await studio.getByText(/Pre-made example|Made without AI|Made just now by AI/).first().innerText();
 check("Science · Dyslexia + ADHD: complete version from the server", calls.length > before && allKept(await keptText()), badge);
 await card("ADHD").click();
-await studio.getByLabel("Language for the student").selectOption("spanish");
+await studio.getByLabel("Language").selectOption("spanish");
 before = calls.length;
 await adapt();
 badge = await studio.getByText(/Pre-made example|Made without AI|Made just now by AI/).first().innerText();
@@ -93,7 +93,7 @@ const PROFILES = [
 let ip = 0;
 for (const [label, text] of sampleTexts) {
   for (const [name, profile] of PROFILES) {
-    // A fresh address per request, so these checks aren't stopped by the per-visitor limit (12 a minute).
+    // A fresh address per request, so these checks aren't stopped by the per-visitor limit (40 a minute).
     const res = await fetch(`${base}/api/adapt`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-forwarded-for": `10.9.0.${++ip}` },

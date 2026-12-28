@@ -12,7 +12,7 @@ import { NEED_IDS } from "@/lib/adapt/types";
 import { cn } from "@/lib/utils";
 
 /*
- * The four "How it works" pictures. Each one is the product itself, built from the same
+ * The three "How it works" pictures. Each one is the product itself, built from the same
  * grade 7 science worksheet and the same code the studio runs: real barriers, real supports,
  * the real pre-made versions, and fidelity numbers computed on the spot.
  */
@@ -67,8 +67,8 @@ export function StudentVisual() {
             key={n}
             className={cn(
               `need-${n}`,
-              "rounded-md border px-3 py-1.5 text-sm font-bold",
-              n === need ? "border-[color:var(--need)] bg-[color:var(--need)] text-[color:var(--on-need)]" : "border-rule-strong text-ink-2",
+              "rounded-lg border px-3 py-1.5 text-sm font-semibold",
+              n === need ? "border-ink bg-ink text-paper" : "border-rule-strong text-ink-2",
             )}
           >
             {NEEDS[n].label}
@@ -78,7 +78,7 @@ export function StudentVisual() {
       <p className="mt-5 text-sm font-semibold text-ink-2">Kinds of help</p>
       <ul className="mt-2 flex flex-wrap gap-2">
         {NEEDS[need].defaultSupports.map((s) => (
-          <li key={s} className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-sm font-semibold text-paper">
+          <li key={s} className="inline-flex items-center gap-1.5 rounded-lg bg-paper-2 px-3 py-1.5 text-sm font-semibold">
             <Check className="size-3.5" strokeWidth={3} aria-hidden /> {SUPPORTS[s].label}
           </li>
         ))}
@@ -92,57 +92,7 @@ export function StudentVisual() {
   );
 }
 
-/* 3 · Write the new version ------------------------------------------ */
-
-/** Resting fan positions (tighter on phones so the outer cards stay on screen). */
-const FAN = [
-  "[transform:translateX(-40%)_translateY(20px)_rotate(-6deg)] sm:[transform:translateX(-62%)_translateY(26px)_rotate(-8deg)]",
-  "[transform:translateX(-14%)_translateY(4px)_rotate(-2deg)] sm:[transform:translateX(-21%)_translateY(4px)_rotate(-2.5deg)]",
-  "[transform:translateX(14%)_translateY(4px)_rotate(2deg)] sm:[transform:translateX(21%)_translateY(4px)_rotate(2.5deg)]",
-  "[transform:translateX(40%)_translateY(20px)_rotate(6deg)] sm:[transform:translateX(62%)_translateY(26px)_rotate(8deg)]",
-];
-
-const plain = (s: string) => s.replace(/\*\*/g, "");
-
-export function WriteVisual() {
-  const cards = useMemo(
-    () =>
-      NEED_IDS.map((n) => {
-        const a = SCIENCE[n];
-        const section = a.sections.find((s) => s.blocks.some((b) => b.text)) ?? a.sections[0];
-        const lines = section.blocks.map((b) => b.text).filter(Boolean).slice(0, 5) as string[];
-        return { n, title: a.title, heading: section.heading, lines };
-      }),
-    [],
-  );
-
-  return (
-    <div data-ui className="relative mx-auto h-[20rem] w-full max-w-[40rem] sm:h-[26rem]">
-      {cards.map((c, i) => (
-        <div
-          key={c.n}
-          className={cn(`need-${c.n}`, FAN[i], "sheet absolute top-2 border border-rule-strong left-[calc(50%-5.5rem)] flex h-[17rem] w-[11rem] flex-col overflow-hidden sm:left-[calc(50%-7.25rem)] sm:h-[22rem] sm:w-[14.5rem]")}
-          style={{ transformOrigin: "50% 100%", zIndex: i === 1 || i === 2 ? 2 : 1 }}
-        >
-          <p className="bg-[color:var(--need)] px-4 py-2 text-sm font-bold text-[color:var(--on-need)]">{NEEDS[c.n].label}</p>
-          <div className="min-h-0 flex-1 px-4 py-3">
-            <p className="text-[0.82rem] font-bold leading-snug">{c.title}</p>
-            <p className="mt-2 text-xs font-bold text-[color:var(--need)]">{c.heading}</p>
-            <div className="mt-1.5 space-y-1.5 text-xs leading-relaxed text-ink-2">
-              {c.lines.map((l, j) => (
-                <p key={j} className="line-clamp-4">
-                  {plain(l)}
-                </p>
-              ))}
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/* 4 · Check the work -------------------------------------------------- */
+/* 3 · Check the work -------------------------------------------------- */
 
 function Tick() {
   return (
@@ -183,7 +133,6 @@ export function CheckVisual() {
             <tr key={n} className={cn(`need-${n}`, "border-b border-rule last:border-0")}>
               <th scope="row" className="px-5 py-3 font-bold sm:px-6">
                 <span className="flex items-center gap-2">
-                  <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-[color:var(--need)]" />
                   {NEEDS[n].label}
                 </span>
               </th>

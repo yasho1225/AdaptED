@@ -16,7 +16,7 @@ Built for the 2026 Congressional App Challenge.
 5. **Fidelity check** — AdaptED's own code counts every original question, answer choice, and key term. If something is missing it asks the model to fix it once; as a last resort it restores the question word-for-word. The result shows this check.
 6. **Results** — Transformation (original ↔ adapted), Student view (read-aloud, text size, spacing, background tint, one-section-at-a-time focus mode, interactive checklists and guided notes), Why it changed (change cards with citations), Teacher notes, and **Compare all four needs**. Export as PDF (with a teacher page), print, or copy.
 
-If no AI key is configured or the AI fails, an **offline rule engine** builds a structured version from the selected supports. It is always labelled as such.
+If no AI key is configured or the AI fails, an **offline rule engine** builds a structured version from the selected supports, with word meanings from a built-in school word list. If the server itself can't be reached, the browser builds that version. It is always labelled as such.
 
 ## Run it
 
@@ -31,22 +31,20 @@ Without a key, the three samples show **pre-made example outputs** (labelled "Pr
 | Variable | Purpose |
 | --- | --- |
 | `GEMINI_API_KEY` | Server-only Gemini key. Optional; enables live AI. |
-| `GEMINI_MODEL` | Optional model override (default `gemini-2.5-flash`, falls back to `gemini-flash-latest` if retired). |
+| `GEMINI_MODEL` | Optional model override (default `gemini-3.6-flash`; then `gemini-flash-latest` and `gemini-3.5-flash-lite` are tried if it is unavailable, over its limit, or too slow). |
 
 ## Quality checks
 
 ```bash
-npm test          # 60 unit tests: analysis, offline engine, curated outputs, mocked AI pipeline, creation, languages
+npm test          # unit tests: analysis, pasted worksheets, offline engine, curated outputs, mocked AI pipeline, model choice, creation, languages
 npm run eval:ai   # live AI evaluation (needs GEMINI_API_KEY): 3 samples × 6 profiles
 npm run lint
 npm run build
 npm run a11y      # axe-core WCAG 2.2 AA audit (needs `npm start` on :3100)
-npm run audit:ui -- <outDir>   # 4 breakpoints: overflow, tap targets, text size, headings, axe, console errors
-npm run e2e:studio -- false    # 18 studio checks with motion on (pass `true` for calm mode), incl. create + language
+npm run audit:ui -- <outDir>   # both pages at 4 breakpoints: overflow, tap targets, text size, headings, axe, console errors
+npm run e2e:studio -- false    # workspace checks with motion on (pass `true` for calm mode), incl. create + language
 npm run e2e:samples            # the 3 samples without AI: 12 pre-made versions with no server call, then 21 checks of the no-AI path
 ```
-
-Measured on a local production build (Lighthouse 12.8, October 2026): mobile (simulated slow 4G, 4× slower CPU) Performance 89–90, Accessibility 100, Best Practices 100, SEO 100; desktop 100 in all four.
 
 The tests enforce, for every curated and offline output: all questions preserved, answer choices kept, barrier quotes verbatim from the original, citations that resolve, no leaked answers, and structural distinctness between needs.
 
@@ -63,10 +61,13 @@ src/lib/adapt/
   gemini.ts          @google/genai client with retry and model fallback (server-only)
   service.ts         pipeline: redact → generate → validate → fidelity → fallback
   offline-engine.ts  rule-based fallback driven by the selected supports
+  finalize.ts        the last checks, and the no-AI version (server and browser)
+  glossary.ts        short meanings for common school words
   samples.ts, curated/   three samples and their pre-built reference outputs
   create.ts, create-server.ts   "create an assignment": request checks, model prompt, starter outline
 src/app/api/adapt/   POST endpoint (input limits, rate limiting)
 src/app/api/create/  POST endpoint for new assignments (same rate limiting)
+src/app/studio/      the workspace page
 src/components/      studio (the tool), doc renderers, site sections, calm mode
 docs/                PRD and research basis
 ```
@@ -77,7 +78,7 @@ No accounts, no database, no analytics. Uploaded files are read in the browser. 
 
 ## Accessibility of the site itself
 
-Designed to WCAG 2.2 AA and audited with axe-core (0 violations at 1440, 1024, 768, and 390px). Keyboard operable, visible focus, semantic structure, text alternatives for icon cues, 44px touch targets, no text under 12px. **Calm mode** (and the OS reduced-motion setting) turns off smooth scrolling and all decorative motion, and swaps animated pictures for still ones. Body type is Atkinson Hyperlegible Next; headlines use Bricolage Grotesque. Design decisions are in [DESIGN.md](DESIGN.md); the latest UI audit, and the before/after measurements of the redesign it led to, are in [docs/UI-AUDIT.md](docs/UI-AUDIT.md).
+Designed to WCAG 2.2 AA and audited with axe-core (0 violations at 1440, 1024, 768, and 390px). Keyboard operable, visible focus, semantic structure, text alternatives for icon cues, 44px touch targets, no text under 12px. **Calm mode** (and the OS reduced-motion setting) turns off smooth scrolling and all decorative motion, and swaps animated pictures for still ones. All type is Atkinson Hyperlegible Next. Design decisions are in [DESIGN.md](DESIGN.md); [docs/UI-AUDIT.md](docs/UI-AUDIT.md) records the October 2026 design that came before this one.
 
 ## Limitations
 
@@ -103,6 +104,6 @@ Impeccable is installed as a plain skill. Its plugin hooks (which would download
 
 ## Credits and licenses
 
-- Fonts: Atkinson Hyperlegible Next (Braille Institute) and Bricolage Grotesque, both SIL Open Font License 1.1.
+- Font: Atkinson Hyperlegible Next (Braille Institute), SIL Open Font License 1.1.
 
 Full texts and the dependency list: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
