@@ -60,7 +60,9 @@ describe("adaptAssignment (AI path, mocked model)", () => {
     const r = await adaptAssignment(science, defaultProfile("autism"));
     expect(r.fidelity.restored).toEqual(["5"]);
     expect(r.fidelity.matchedQuestions).toBe(5);
-    expect(r.assignment.sections.at(-1)?.heading).toMatch(/original/i);
+    // Back where it stood in the original, right after question 4.
+    const order = r.assignment.sections.flatMap((x) => x.blocks).filter((b) => b.type === "question").map((b) => b.number);
+    expect(order.indexOf("5")).toBe(order.indexOf("4") + 1);
   });
 
   it("falls back to the offline engine on quota errors and says why", async () => {

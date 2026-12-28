@@ -3,6 +3,7 @@ import { checkFidelity, fidelityFeedback } from "./fidelity";
 import { finalize, withoutAi } from "./finalize";
 import { GeminiError, generateJson, hasGeminiKey } from "./gemini";
 import { redactPersonalInfo } from "./privacy";
+import { isEnglish } from "./profile";
 import { buildSystemPrompt, buildUserPrompt } from "./prompt";
 import { repairBlocks } from "./repair";
 import { parseAdaptedAssignment } from "./schema";
@@ -29,7 +30,7 @@ export async function adaptAssignment(rawSource: string, profile: LearnerProfile
   const deadline = Date.now() + BUDGET_MS;
   const parse = (data: unknown) => {
     const a = parseAdaptedAssignment(data);
-    return a && repairBlocks(source, a);
+    return a && repairBlocks(source, a, isEnglish(profile.language));
   };
   const timeToRetry = () => deadline - Date.now() > RETRY_NEEDS_MS;
 

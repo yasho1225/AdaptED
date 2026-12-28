@@ -67,7 +67,8 @@ const sectionSchema = z.object({
         .map((b) => blockSchema.safeParse(b))
         .filter((r) => r.success)
         .map((r) => r.data!)
-        .filter((b) => b.text || b.term || b.items?.length),
+        // A question that came with only its number is kept: `repairBlocks` gives it back its words.
+        .filter((b) => b.text || b.term || b.items?.length || (b.type === "question" && b.number)),
     ),
 });
 
@@ -153,7 +154,7 @@ export const GEMINI_RESPONSE_SCHEMA = {
               type: "object",
               properties: {
                 type: { type: "string", enum: [...BLOCK_TYPES] },
-                text: { type: "string", description: "The words the student reads. REQUIRED for question blocks: the full question goes here, never in items." },
+                text: { type: "string", description: "The words the student reads. REQUIRED for question blocks: the full question goes here, never in items. Empty only for vocab and lists." },
                 term: { type: "string" },
                 syllables: { type: "string" },
                 definition: { type: "string" },
@@ -173,7 +174,8 @@ export const GEMINI_RESPONSE_SCHEMA = {
                 minutes: { type: "integer" },
                 icon: { type: "string", enum: [...ICONS] },
               },
-              required: ["type"],
+              // Without this the model may send a question's number and help but not the question.
+              required: ["type", "text"],
             },
           },
         },

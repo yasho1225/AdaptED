@@ -14,7 +14,7 @@ export function normalizeLabel(label: string | undefined): string {
   return (label ?? "").toLowerCase().replace(/^(q(uestion)?|#|no\.?)\s*/i, "").replace(/[^0-9a-z]/g, "");
 }
 
-function contentWords(text: string): Set<string> {
+export function contentWords(text: string): Set<string> {
   return new Set(
     words(text.toLowerCase())
       .filter((w) => w.length >= 4 && !STOP.has(w))
@@ -242,18 +242,33 @@ export function fidelityFeedback(report: FidelityReport, original: string): stri
   return problems.length ? problems.join("\n\n") : null;
 }
 
-/** Last-resort guarantee: append any still-missing questions verbatim so nothing is lost. */
+/**
+ * Last-resort guarantee: put any still-missing question back word for word, next to the question it stood
+ * beside in the original. Only when none of its neighbours is there does it go in a section at the end.
+ */
 export function restoreMissingQuestions(original: string, adapted: AdaptedAssignment, missing: string[]): AdaptedAssignment {
   if (!missing.length) return adapted;
-  const parsed = parseAssignment(original);
-  const blocks: Block[] = parsed.questions
-    .filter((q) => missing.includes(q.label))
-    .map((q) => ({ type: "question", number: q.label, text: q.text, items: q.choices.length ? q.choices : undefined }));
-  return {
-    ...adapted,
-    sections: [
-      ...adapted.sections,
-      { heading: "More questions from the original", purpose: "Restored word-for-word so no work is lost.", blocks },
-    ],
+  const questions = parseAssignment(original).questions;
+  const sections = adapted.sections.map((s) => ({ ...s, blocks: [...s.blocks] }));
+  const find = (label: string | undefined) => {
+    const key = normalizeLabel(label);
+    for (const s of sections) {
+      const i = key ? s.blocks.findIndex((b) => b.type === "question" && normalizeLabel(b.number) === key) : -1;
+      if (i >= 0) return { blocks: s.blocks, i };
+    }
+    return null;
   };
+  const end: Block[] = [];
+  questions.forEach((q, n) => {
+    if (!missing.includes(q.label)) return;
+    const block: Block = { type: "question", number: q.label, text: q.text, items: q.choices.length ? q.choices : undefined };
+    const before = find(questions[n - 1]?.label);
+    if (before) return void before.blocks.splice(before.i + 1, 0, block);
+    const next = questions.slice(n + 1).find((x) => !missing.includes(x.label));
+    const after = find(next?.label);
+    if (after) return void after.blocks.splice(after.i, 0, block);
+    end.push(block);
+  });
+  if (end.length) sections.push({ heading: "More questions from the original", purpose: "Restored word-for-word so no work is lost.", blocks: end });
+  return { ...adapted, sections };
 }
