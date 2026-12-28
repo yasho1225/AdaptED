@@ -2,7 +2,7 @@
  * Academic fidelity checks. These are computed by AdaptED's own code — not
  * claimed by the model — so the teacher can trust the "nothing was lost" badge.
  */
-import { BLANK, answerable, keyVocabulary, normalize, parseAssignment, splitSentences, words, type ParsedQuestion } from "./analyze";
+import { BLANK, answerable, keyVocabulary, normalize, parseAssignment, splitInlineQuestions, splitSentences, words, type ParsedQuestion } from "./analyze";
 import { isEnglish } from "./profile";
 import type { AdaptedAssignment, Block, FidelityReport, OutputLanguage } from "./types";
 
@@ -71,34 +71,73 @@ export function adaptedQuestions(a: AdaptedAssignment): Block[] {
 const blanks = (text: string) => text.match(BLANK)?.length ?? 0;
 /** "Name: ____ Date: ____" and lines that only hold room to write. */
 const FURNITURE = /^[\s_.·…-]*$|^\s*(?:student\s*)?(?:name|date|class|period|teacher|hour|block|score)\b[^?]*$/i;
+/** "Name: ____ Date: ____" on a line that also holds the title. */
+const FIELDS = /(?:student\s*)?\b(?:name|date|class|period|teacher|hour|block|score|grade)\s*[:#：]?\s*(?:_{2,}|\.{5,})/gi;
 /** The number or name in front of a question, which the new version shows in its own way. */
 const LABEL = /^\s*(?:q(?:uestion)?\s*#?\s*\d{1,2}[.):\s]*|#?\(?\d{1,2}\s*[.):]\s*|\(?[a-h][.)]\s|[-•*]\s|(?:bonus|extra credit|challenge)[^:.–—-]*[:.–—-]\s*|(?:directions?|instructions?)\s*:)/i;
-/** What a line has to hold to be something the student is asked to do. */
-const ASKS = /[?]|_{2,}\s*\S|^\s*(?:q(?:uestion)?\s*#?\s*\d|#?\s*\(?\d{1,2}\s*[.):]\s|\(?[a-h][.)]\s|[-•*]\s|bonus|extra credit|challenge)/i;
+/** A numbered or named question, however it is numbered. */
+const NUMBERED = /^[\s_()[\]]*(?:q(?:uestion)?\s*#?\s*\d|#?\(?\d{1,2}\s*[.):]\s*[^\d\s]|bonus|extra credit|challenge)/i;
+const HAS_BLANK = /_{2,}\s*\w|\w[^_]*_{2,}/;
+/** Opens a task: something the student makes or marks. */
+const TASK_LINE = /^\W*(?:[a-h][.)]\s+)?(write|draw|label|define|explain|describe|compare|list|match|put|circle|underline|solve|calculate|graph|identify|summarize|use|complete the|fill in)\b/i;
 
 /**
  * Compares the teacher's own lines with the new version, without trusting how the worksheet was split into
- * questions: a question AdaptED failed to recognise would otherwise count as "kept".
- * A version built without AI keeps the wording, so there every line has to be found, and more of it.
+ * questions: a question AdaptED failed to recognise would otherwise count as "kept". What asks something has
+ * to stand in a question, or at least in a direction, and not just somewhere on the page. A version built
+ * without AI keeps the wording, so there every line has to be found, and more of it.
  */
 function unsureLines(original: string, adapted: AdaptedAssignment, verbatim: boolean): string[] {
-  const everything = [adapted.title, ...adapted.sections.flatMap((s) => [s.heading, ...s.blocks.map(blockText)])].join("\n").toLowerCase();
-  const flat = everything.replace(/\*\*/g, "");
-  const all = new Set(words(flat));
-  const stems = contentWords(flat);
-  const found = (line: string) => {
-    const w = words(line.toLowerCase());
-    if (!w.length) return true;
-    const content = contentWords(line);
-    const share = content.size >= 3 ? [...content].filter((x) => stems.has(x)).length / content.size : w.filter((x) => all.has(x)).length / w.length;
-    return share >= (verbatim ? 0.6 : 0.34);
+  const blocks = adapted.sections.flatMap((s) => s.blocks);
+  const bag = (list: string[]) => {
+    const text = list.join("\n").toLowerCase().replace(/\*\*/g, "");
+    return { all: new Set(words(text)), stems: contentWords(text) };
   };
+  type Bag = ReturnType<typeof bag>;
+  // The question itself, not the help under it: a word in the word bank doesn't make a question.
+  const asked = blocks.filter((b) => b.type === "question").map((b) => bag([b.text ?? "", ...(b.items ?? [])]));
+  const told = [...blocks.filter((b) => b.type === "direction" || b.type === "notes").map(blockText), ...adapted.sections.map((s) => s.heading)].map((t) => bag([t]));
+  const page = bag([adapted.title, ...adapted.sections.map((s) => s.heading), ...blocks.map(blockText)]);
+  const share = (line: string, b: Bag) => {
+    const w = words(line.toLowerCase());
+    if (!w.length) return 1;
+    const content = contentWords(line);
+    return content.size >= 3 ? [...content].filter((x) => b.stems.has(x)).length / content.size : w.filter((x) => b.all.has(x)).length / w.length;
+  };
+  const enough = verbatim ? 0.6 : 0.34;
+  const inOne = (line: string, list: Bag[]) => list.some((b) => share(line, b) >= enough);
   const out: string[] = [];
-  for (const raw of normalize(original).split("\n")) {
-    const line = raw.trim();
+  const add = (p: string) => out.push(p.length > 90 ? `${p.slice(0, 87).trimEnd()}…` : p);
+  /** Which question each numbered line became, so two that were run together are noticed. */
+  const taken = new Map<Bag, string>();
+
+  for (const raw of normalize(original).split("\n").flatMap(splitInlineQuestions)) {
+    const line = raw.replace(FIELDS, " ").replace(/^\s*[_()[\]\s]+(?=\d{1,2}\s*[.)])/, "").trim();
     if (!line || FURNITURE.test(line)) continue;
-    const pieces = verbatim ? splitSentences(line) : ASKS.test(line) ? splitSentences(line).filter((s) => ASKS.test(s)) : [];
-    for (const p of pieces) if (!found(p.replace(LABEL, ""))) out.push(p.length > 90 ? `${p.slice(0, 87).trimEnd()}…` : p);
+    const reading = words(line).length > 45 && !NUMBERED.test(line);
+    if (NUMBERED.test(line)) {
+      const text = line.replace(LABEL, "").split(/ {2,}|\t/)[0];
+      const best = asked.map((b) => ({ b, s: share(text, b) })).sort((x, y) => y.s - x.s);
+      const free = best.find((x) => x.s >= Math.max(enough, best[0].s - 0.001) && !taken.has(x.b));
+      if (free) taken.set(free.b, line);
+      else if (!inOne(text, told) || /\?/.test(text)) {
+        add(line);
+        continue;
+      }
+    }
+    for (const s of splitSentences(line.replace(LABEL, ""))) {
+      const p = s.replace(LABEL, "");
+      const asks = !reading && !/^["“]/.test(p) && (/\?["”)]?$/.test(p) || HAS_BLANK.test(p));
+      const task = !reading && words(p).length > 2 && TASK_LINE.test(p);
+      if (asks && words(p).length > 2 && !inOne(p, asked) && !(HAS_BLANK.test(p) && inOne(p, told))) add(s);
+      else if (task && !inOne(p, [...asked, ...told])) add(s);
+      else if (verbatim && share(p, page) < enough) add(s);
+    }
+  }
+  // Two exercises that ended up in one question: more has been put in it than any one of them says.
+  if (verbatim) {
+    const starts = normalize(original).split("\n").map((l) => l.trim()).filter((l) => /^(put|match|label|circle|draw|write (?:a|an))\b[^.?!]{8,}/i.test(l));
+    for (const b of blocks) if (b.type === "question") for (const l of starts) if ((b.text ?? "").replace(/\*\*/g, "").indexOf(l.slice(0, 24)) > 40) add(l);
   }
   return out;
 }
@@ -164,7 +203,7 @@ export function checkFidelity(
     unsure: [...new Set(unsure)],
     vocabularyKept: kept,
     vocabularyDropped: dropped,
-    passed: missing.length === 0 && choicesPreserved && unsure.length === 0 && dropped.length <= 1,
+    passed: answerable(parsed).length > 0 && missing.length === 0 && choicesPreserved && unsure.length === 0 && dropped.length <= 1,
   };
 }
 

@@ -135,10 +135,15 @@ function definitionFor(term: string, passages: string[]): string | undefined {
 
 /** Pure calculation, with no story and so no units: "3/4 + 1/8 =", "Simplify 12/16." */
 function isBareMath(q: ParsedQuestion): boolean {
+  if (/^\s*(round|simplify|convert|reduce)\b/i.test(q.text) && /\d/.test(q.text)) return true;
   return /\d/.test(q.text) && words(q.text).filter((w) => /[a-z]{2}/i.test(w)).length <= 4 && (/[=+×÷*/−-]|\d\s*x\s*\d/i.test(q.text) || /\b(simplify|solve|evaluate|round|convert|factor)\b/i.test(q.text));
 }
 
-const isTrueFalse = (q: ParsedQuestion) => /\btrue\s*(?:or|\/|,)\s*false\b|\bT\s*\/\s*F\b|^T\s+F\b/i.test(q.text);
+const isTrueFalse = (q: ParsedQuestion) => q.kind === "truefalse";
+const isBonus = (q: ParsedQuestion) => /^bonus/i.test(q.label);
+const isMatch = (q: ParsedQuestion) => q.kind === "match";
+/** Asks for one number, in words: "What is the total cost?" */
+const isAmount = (q: ParsedQuestion) => /^\s*(?:about\s+)?how (?:many|much|far|long|old|tall|heavy)\b|\bwhat (?:is|was) the (?:total|sum|difference|area|perimeter|volume|average|cost|price)\b/i.test(q.text) && !/\b(?:explain|why|how do you know)\b/i.test(q.text);
 const blanksIn = (q: ParsedQuestion) => q.text.match(BLANK)?.length ?? 0;
 
 /** How long a piece of writing the question asks for, when it says so. */
@@ -172,7 +177,7 @@ function sumSteps(q: ParsedQuestion): string[] | undefined {
 
 function isMath(q: ParsedQuestion): boolean {
   if (isBareMath(q)) return true;
-  return /\d/.test(q.text) && /(how many|how much|what time|solve|calculate|total|each|altogether|per|left|remain|fraction|percent|\$)/i.test(q.text);
+  return /\d/.test(q.text) && /\b(how many|how much|what time|solve|calculate|total|each|altogether|per|left|remains?|remaining|fractions?|percent)\b|\$\d/i.test(q.text) && !/\b(paragraph|essay|story|poem|sentences?)\b/i.test(q.text);
 }
 
 function iconFor(q: ParsedQuestion): CueIcon {
@@ -185,19 +190,26 @@ function iconFor(q: ParsedQuestion): CueIcon {
 
 function starterFor(q: ParsedQuestion): string[] {
   const t = q.text.toLowerCase().replace(/\([^)]*\)/g, "").replace(/\s+/g, " ");
-  if (q.choices.length || q.stem || isTrueFalse(q) || blanksIn(q)) return [];
+  if (q.choices.length || q.stem || isTrueFalse(q) || isMatch(q) || blanksIn(q)) return [];
+  if (/\bpoem|haiku|story\b/.test(t) && /^\s*(write|create)/.test(t)) return [];
+  if (/^\s*write (?:a|one|1) paragraph/.test(t)) return ["One time ___.", "I felt ___ because ___.", "In the end ___."].slice(/\btime\b|\byou\b/.test(t) ? 0 : 3);
   if (essayLength(q)) return ["This essay is about ___.", "One reason is ___.", "This matters because ___."];
   if (isBareMath(q)) return ["My answer is ___."];
   if (isMath(q)) return ["The answer is ___ (write the units)."];
+  if (isAmount(q)) return ["The answer is ___."];
+  if (/how do you know|how can you tell/.test(t)) return ["My answer is ___.", "I know because ___."];
+  if (/^\s*which\b/.test(t)) return ["I choose ___ because ___."];
+  if (/\bhow (?:do|does|did|would|is|are|was|were)\b[^?]*\bfeel/.test(t)) return ["___ felt ___.", "I know because the text says ___."];
+  if (/\bwhat year\b/.test(t)) return ["It was ___."];
   const pair = t.match(/what (?:are|is) the ([a-z ]+?) and ([a-z ]+?) of /);
   if (pair) return [`The ${pair[1].trim()} are ___.`, `The ${pair[2].trim()} are ___.`];
   if (/^where\b/.test(t) && /, and (what|which|who)\b/.test(t)) return ["It happens in the ___.", "The ___ is ___."];
   if (/\bpredict\b/.test(t)) return ["I predict that ___ because ___."];
   if (/calculat|show how you/.test(t)) return ["My calculation: ___ = ___.", "So the answer is ___."];
-  if (/\bhow\b.*\b(supports?|uses?|shows?|persuade)\b/.test(t)) return ["The author uses ___ to ___.", "For example, \"___\" shows ___."];
+  if (/\bhow (?:the |this |an? |does |do |did )?[^?.]*\b(supports?|uses?|shows?|persuades?)\b/.test(t)) return ["The author uses ___ to ___.", "For example, \"___\" shows ___."];
   // In the order the question asks for them, and only what it asks for.
-  const both = /compare/.test(t) && !/differ|contrast/.test(t);
-  const alike = both ? 0 : t.search(/compare|similar|alike|in common/);
+  const both = /compare(?!d (?:to|with)\b)/.test(t) && !/differ|contrast/.test(t);
+  const alike = both ? 0 : t.search(/compare(?!d (?:to|with)\b)|similar|alike|in common/);
   const differ = both ? 1 : t.search(/contrast|differ(?!ent (?:kinds?|types?|ways?|parts?))/);
   if (alike >= 0 || differ >= 0) {
     const pairs: [number, string][] = [[alike, "___ and ___ are alike because ___."], [differ, "___ and ___ are different because ___."]];
@@ -220,13 +232,18 @@ function starterFor(q: ParsedQuestion): string[] {
 function lengthFor(q: ParsedQuestion): string {
   if (q.choices.length) return "Choose 1 answer";
   if (isTrueFalse(q)) return "Write true or false";
+  if (isMatch(q)) return "Write the letter";
   const gaps = blanksIn(q);
   if (gaps) return gaps === 1 ? "Fill in the blank" : `Fill in ${gaps} blanks`;
+  const made = q.text.match(/^\s*(?:write|create|make up)\b[^.?]*?\b(poem|haiku|story|letter|paragraph)\b/i)?.[1].toLowerCase();
   const essay = essayLength(q);
+  if (!essay && made) return made === "paragraph" ? "1 paragraph, about 5 sentences" : `One ${made}`;
   if (essay) return essay.label;
+  if (/\bwhat year\b/i.test(q.text)) return "The year";
+  if (isAmount(q) && !isMath(q)) return "The number, with units";
   // A lone word to define or match.
   if (words(q.text).length <= 3 && !/[?\d]/.test(q.text)) return "A short answer";
-  const explicit = q.text.match(/\b(\d+|one|two|three|four|five)\s*(?:-|–|to)?\s*(?:\d+\s*)?(sentences?|words?|paragraphs?|examples?|reasons?)\b/i);
+  const explicit = q.text.match(/\b(\d+|one|two|three|four|five)\s*(?:-|–|to)?\s*(?:\d+\s*)?(sentences?|paragraphs?|examples?|reasons?)\b/i);
   if (explicit) return explicit[0];
   const t = q.text.toLowerCase();
   if (isBareMath(q)) return sumSteps(q) ? "Show each step + the answer" : "Write the answer";
@@ -235,6 +252,7 @@ function lengthFor(q: ParsedQuestion): string {
   if (/\b(evidence|quote|quotation)s?\b/.test(t)) return "2–4 sentences with evidence from the text";
   if (/\b(name|list|identify)\b/.test(t)) return "A short list";
   if (/\b(explain|describe|compare|contrast|why|how)\b/.test(t)) return "2–3 sentences";
+  if (!/\?|^\s*(?:what|who|when|where|which|how|why)/i.test(q.text)) return ""; // The question says it itself.
   return "1–2 sentences";
 }
 
@@ -250,6 +268,7 @@ function openEndedSteps(q: ParsedQuestion): string[] | undefined {
       "Read it out loud and fix what sounds wrong.",
     ];
   }
+  if (/\b(would you|do you think|your opinion|do you agree)\b/.test(t)) return ["Write what you think in one sentence.", "Give one reason.", "Give an example that shows your reason."];
   if (/\b(imagine|feel|feels|felt|perspective|point of view|would you|opinion|agree)\b/.test(t)) {
     return [
       "Find the part of the text the question is about.",
@@ -298,6 +317,7 @@ function chunkText(passage: string, maxWords: number): string[] {
 /** The sentence that says what a paragraph is about. Notes, poems' lines and directions have none. */
 function keyIdeaOf(passage: string): string | undefined {
   // "The Nile: The Nile is…" — the heading isn't part of the idea.
+  if (passage.includes("\n")) return undefined;
   const sentences = splitSentences(passage.replace(/^[A-Z][^.?!:]{0,50}:\s+(?=[A-Z])/, ""));
   if (sentences.length < 2 || words(passage).length < 25) return undefined;
   return sentences.slice(0, 2).find((s) => words(s).length >= 6 && /[.!]["”]?$/.test(s) && !/^(read|answer|use|look|write|complete|follow|name|date|by|part|section|as we)\b/i.test(s));
@@ -309,7 +329,8 @@ function readMinutes(text: string): number {
 
 function questionMinutes(q: ParsedQuestion): number {
   if (q.stem) return 0;
-  if (q.choices.length || isTrueFalse(q) || blanksIn(q)) return 1;
+  if (q.choices.length || isTrueFalse(q) || isMatch(q) || blanksIn(q)) return 1;
+  if (/^\s*write\b[^.?]*\b(paragraph|poem|story|letter)\b/i.test(q.text) && !essayLength(q)) return 10;
   if (isBareMath(q)) return sumSteps(q) ? 3 : 1;
   return essayLength(q)?.minutes ?? (isMath(q) ? 4 : 3);
 }
@@ -348,7 +369,7 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
   // The same number everywhere: every question that takes an answer.
   const toAnswer = answerable(parsed);
   const qCount = toAnswer.length;
-  const answerAll = `answer ${qCount} question${qCount === 1 ? "" : "s"}`;
+  const answerAll = qCount ? `answer ${qCount} question${qCount === 1 ? "" : "s"}` : "follow the directions";
   const readingWords = parsed.passages.join(" ");
   const totalMinutes = (parsed.passages.length ? readMinutes(readingWords) : 0) + parsed.questions.reduce((m, q) => m + questionMinutes(q), 0);
 
@@ -356,6 +377,7 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
     barriers.find((b) => b.needs.some((n) => needs.includes(n)))?.issue ?? fallback;
 
   // ---------- Start here
+  const circle = vocab.find((v) => new RegExp(`\\b${v}\\b`, "i").test(passageText));
   if (has("start-step")) {
     sections.push({
       heading: "Start here",
@@ -364,7 +386,7 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
         {
           type: "direction",
           icon: "write",
-          text: emph(vocab[0] ? `Write your name at the top. Then circle the word "${vocab[0]}" the first time you see it.` : `Write your name at the top. Then read ${toAnswer[0] ? `${questionName(toAnswer[0].label).replace(/^Question/, "question")}` : "the directions"}.`),
+          text: emph(circle ? `Write your name at the top. Then circle the word "${circle}" the first time you see it.` : `Write your name at the top. Then read ${toAnswer[0] ? `${questionName(toAnswer[0].label).replace(/^Question/, "question")}` : "the directions"}.`),
         },
       ],
     });
@@ -374,9 +396,9 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
   // ---------- Expectations
   const expectationItems = [
     `What I will do: ${parsed.passages.length ? "read the text" + onTopic + " and " : ""}${answerAll}.`,
-    `How much: ${toAnswer.map((q) => `${/\d/.test(q.label) ? "#" : ""}${q.label}: ${lengthFor(q)}`).join("; ") || "complete each task"}.`,
+    `How much: ${toAnswer.filter(lengthFor).map((q) => `${/\d/.test(q.label) ? "#" : ""}${q.label}: ${lengthFor(q)}`).join("; ") || "complete each task"}.`,
     `How long: about ${Math.max(5, totalMinutes)} minutes.`,
-    `I am finished when: ${qCount === 1 ? "I have answered the question" : "every question has an answer"} and I checked my work.`,
+    `I am finished when: ${!qCount ? "I have done everything the directions ask" : qCount === 1 ? "I have answered the question" : "every question has an answer"} and I checked my work.`,
     `Then I will: hand it in and read quietly or do my next task.`,
   ];
   if (has("explicit-expectations")) {
@@ -405,6 +427,10 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
   const protectedCount = parsed.passages.filter(isProtected).length;
   let chunkNo = 0;
   const readingSections: Section[] = parsed.passages.map((p, i) => {
+    // A poem or a table means nothing without its lines.
+    if (p.includes("\n")) {
+      return { heading: parsed.passages.length > 1 ? `Read ${i + 1} of ${parsed.passages.length}` : "Read", minutes: has("task-chunks") ? readMinutes(p) : undefined, blocks: [{ type: "text" as const, text: p }] };
+    }
     if (isProtected(p)) {
       // A text being studied (speech, poem, primary source) keeps its exact words.
       const sentences = splitSentences(p);
@@ -472,15 +498,15 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
   const questionBlock = (q: ParsedQuestion): Block => {
     const supports: Block["supports"] = {};
     // "2. Explain:" only introduces 2a and 2b, so it needs no help of its own.
-    if (q.stem) return { type: "question", number: q.label, text: emph(lit(q.text)), icon: undefined };
+    if (q.stem) return { type: "question", number: q.label, text: emph(lit(q.text)) };
     if (has("reduced-writing") && !q.choices.length) {
       const st = starterFor(q);
       if (st.length) supports.starters = st;
       const bank = vocab.filter((v) => readingWords.toLowerCase().includes(v.toLowerCase()));
-      if (bank.length && !isMath(q) && !isTrueFalse(q)) supports.wordBank = bank;
-      if (!isMath(q) && !isTrueFalse(q) && !blanksIn(q)) supports.responseOptions = ["Write it", "Type it", "Say it and record it"];
+      if (bank.length && !isMath(q) && !isTrueFalse(q) && !isMatch(q)) supports.wordBank = bank;
+      if (!isMath(q) && !isTrueFalse(q) && !isMatch(q) && !blanksIn(q)) supports.responseOptions = ["Write it", "Type it", "Say it and record it"];
     }
-    if (has("explicit-expectations") || has("task-chunks")) supports.length = lengthFor(q);
+    if (has("explicit-expectations") || has("task-chunks")) supports.length = lengthFor(q) || undefined;
     if (has("quiet-alternatives")) {
       const alt = SPOKEN_ALT.find(([re]) => re.test(q.text))?.[1];
       if (alt) supports.hint = alt;
@@ -497,7 +523,7 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
       number: q.label,
       text: emph(lit(q.text)),
       items: q.choices.length ? q.choices : undefined,
-      supports: Object.keys(supports).length ? supports : undefined,
+      supports: Object.values(supports).some(Boolean) ? supports : undefined,
       icon: has("visual-cues") ? iconFor(q) : undefined,
       minutes: has("task-chunks") ? questionMinutes(q) : undefined,
     };
@@ -507,14 +533,15 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
   const split = has("task-chunks") && parsed.questions.length > 2;
   // Each part of the worksheet keeps its own heading and directions above its questions.
   const inPart = (n: number | undefined) => parsed.questions.filter((q) => q.part === n);
-  const groups: { heading?: string; directions: string[]; questions: ParsedQuestion[] }[] = [
-    { directions: [], questions: inPart(undefined).filter((q) => /\d/.test(q.label)) },
+  const groups: { heading?: string; directions: string[]; options?: string[]; questions: ParsedQuestion[] }[] = [
+    { directions: [], questions: inPart(undefined).filter((q) => !isBonus(q)) },
     ...parsed.parts.map((p, i) => ({ ...p, questions: inPart(i) })),
-    { directions: [], questions: inPart(undefined).filter((q) => !/\d/.test(q.label)) },
+    { directions: [], questions: inPart(undefined).filter(isBonus) },
   ].filter((g) => g.questions.length || g.directions.length);
-  const bonus = (list: ParsedQuestion[]) => list.length > 0 && list.every((q) => !/\d/.test(q.label));
+  const bonus = (list: ParsedQuestion[]) => list.length > 0 && list.every(isBonus);
   groups.forEach((g, gi) => {
     const directions = toDirections(g.directions);
+    if (g.options) directions.push({ type: "text", text: ["**Choose from:**", ...g.options].join("\n") });
     const name = g.heading ?? (bonus(g.questions) ? "Bonus" : undefined);
     if (!split || !g.questions.length) {
       questionSections.push({ heading: name ?? "Questions", blocks: [...directions, ...g.questions.map(questionBlock)] });
@@ -587,7 +614,7 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
   // ---------- Finish
   const checklistItems = toAnswer.map((q) => `${questionName(q.label)} answered`);
   const selfCheck = [
-    qCount === 1 ? "I answered the question." : `I answered all ${qCount} questions.`,
+    !qCount ? "I did everything the directions ask." : qCount === 1 ? "I answered the question." : `I answered all ${qCount} questions.`,
     parsed.questions.some(isMath) ? (parsed.questions.every(isBareMath) ? "I checked each answer a second time." : "Every math answer has units and shows my work.") : parsed.passages.length ? "Each answer uses words from the reading." : "I can read every answer easily.",
     toAnswer.some((q) => /\?.*\band\b|\band (?:what|why|how|who|where|when|explain|describe|give)\b/i.test(q.text)) ? "I answered every part of questions that ask two things." : "My answers make sense when I read them again.",
   ];

@@ -78,7 +78,7 @@ export function WhyPanel({ result }: { result: AdaptResult }) {
           </h3>
           <p className="mt-1 text-xs text-ink-3">AdaptED checked this itself. It doesn&apos;t just trust the AI.</p>
           <dl className="mt-3 space-y-2 text-sm">
-            <Row label="Questions kept" value={`${f.matchedQuestions} / ${f.originalQuestions}`} ok={f.missing.length === 0} />
+            <Row label="Questions kept" value={f.originalQuestions ? `${f.matchedQuestions} / ${f.originalQuestions}` : "None found"} ok={f.originalQuestions > 0 && f.missing.length === 0} />
             {f.restored.length > 0 && <Row label="Put back word for word" value={f.restored.join(", ")} ok={false} />}
             <Row label="Answer choices kept" value={f.choicesPreserved ? "All" : "Some missing"} ok={f.choicesPreserved} />
             {f.unsure.length > 0 && <Row label="Lines that may be missing" value={String(f.unsure.length)} ok={false} />}

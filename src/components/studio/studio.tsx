@@ -75,8 +75,18 @@ export function Studio({ initialNeed }: { initialNeed?: NeedId }) {
   );
 
   // What was open in this tab before; otherwise, coming from "Open this version", that version right away.
+  // Looking at a sample from the home page, until the teacher puts in a text of their own.
+  const [visiting, setVisiting] = useState(!!initialNeed);
+  const changeSource = (v: string) => {
+    setSource(v);
+    if (!visiting) return;
+    setVisiting(false);
+    // So a reload brings back their text, not the sample.
+    window.history.replaceState(null, "", "/studio");
+  };
   useDraft(
-    { from: initialNeed ?? null, source, profile, ran: loading ? null : ran, result: loading ? null : result },
+    { source, profile, ran: loading ? null : ran, result: loading ? null : result },
+    visiting,
     (d) => {
       setSource(d.source);
       setProfile(d.profile);
@@ -99,7 +109,7 @@ export function Studio({ initialNeed }: { initialNeed?: NeedId }) {
   // A starter outline (no AI) needs the teacher's reading first, so it waits for the Adapt button.
   const onCreated = (r: CreateResult, req: CreateRequest) => {
     const p = { ...profile, grade: req.grade };
-    setSource(r.text);
+    changeSource(r.text);
     setProfile(p);
     setError(null);
     if (r.source === "ai") void run(r.text, p);
@@ -123,7 +133,7 @@ export function Studio({ initialNeed }: { initialNeed?: NeedId }) {
           <SourcePanel
             value={source}
             onChange={(v) => {
-              setSource(v);
+              changeSource(v);
               setError(null);
             }}
             onCreated={onCreated}

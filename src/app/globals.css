@@ -884,8 +884,26 @@
   #print-root [data-block] {
     break-inside: avoid;
   }
-  #print-root :is(h3, h4) {
+  #print-root :is(h3, h4, section > :not(:last-child)) {
     break-after: avoid;
+  }
+  /* Paper needs less room than a screen. */
+  #print-root article {
+    padding: 0;
+    font-size: 11.5pt;
+    line-height: 1.5;
+  }
+  #print-root article > div {
+    --tw-space-y-reverse: 0;
+  }
+  #print-root article > div > section + section {
+    margin-top: 1.1rem;
+  }
+  #print-root [data-block] {
+    margin-block: 0 0.5rem;
+  }
+  #print-root [data-block] > div {
+    padding-block: 0.5rem;
   }
   .no-print {
     display: none !important;

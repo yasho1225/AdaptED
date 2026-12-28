@@ -2,6 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 
+import { useKeepPlace } from "./use-keep-place";
+
 interface MotionContextValue {
   /** Calm mode: no smooth scrolling and no decorative motion. */
   calm: boolean;
@@ -40,6 +42,7 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     return () => mq.removeEventListener("change", sync);
   }, []);
   const flat = calm || short;
+  useKeepPlace();
   // The boot script set this before the first paint; from then on it follows the setting and the screen.
   const synced = useRef(false);
   useEffect(() => {

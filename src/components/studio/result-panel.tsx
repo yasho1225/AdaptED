@@ -213,7 +213,7 @@ export function ResultTabs({ tab, onTab, disabled }: { tab: ResultTab; onTab: (t
           aria-controls={`panel-${id}`}
           tabIndex={tab === id ? 0 : -1}
           disabled={disabled && tab !== id}
-          className="tab max-sm:!px-2"
+          className="tab @max-3xl:!px-2"
           onClick={() => onTab(id)}
           onKeyDown={(e) => {
             if (e.key === "ArrowRight" || e.key === "ArrowLeft") {

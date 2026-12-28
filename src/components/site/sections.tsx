@@ -32,7 +32,7 @@ export function CloseCta() {
         <h2 id="close-heading" className="t-big max-w-[14ch]">
           Open up your next lesson
         </h2>
-        <p className="t-lead mt-6 text-ink-2">Free. No account. Nothing saved.</p>
+        <p className="t-lead mt-6 text-ink-2">Free. No account. Nothing kept on our side.</p>
         <Link href="/studio" className="btn btn-brand mt-8 px-6 text-lg">
           Adapt an assignment <ArrowRight className="size-4" aria-hidden />
         </Link>

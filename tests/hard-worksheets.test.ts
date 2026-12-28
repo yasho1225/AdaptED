@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
 import { parseAssignment, splitSentences } from "@/lib/adapt/analyze";
 import { checkFidelity } from "@/lib/adapt/fidelity";
 import { withoutAi } from "@/lib/adapt/finalize";
@@ -112,5 +113,48 @@ describe("help added without AI", () => {
   it("warns that its help is in English when the worksheet isn't", () => {
     expect(make(SPANISH, "adhd").notices.join(" ")).toMatch(/in English only/);
     expect(make(QUIZ, "adhd").notices).toEqual([]);
+  });
+});
+
+/** Messy worksheets, one file each, with the questions a teacher would count. */
+const SHEETS: Record<string, string[]> = {
+  "fog.txt": ["1", "2", "Bonus"],
+  "hatchet.txt": ["1", "2", "3"],
+  "lab.txt": ["1", "2"],
+  "matching.txt": ["1", "2", "3", "4", "5", "6", "7", "8"],
+  "moon.txt": ["1", "2", "3", "B1", "B2"],
+  "oneline.txt": ["1", "2", "3"],
+  "planets.txt": ["1", "2", "3", "4"],
+  "roman.txt": ["A1", "A2", "A3", "B1", "B2", "C1"],
+  "spelling.txt": ["A", "B", "C"],
+};
+const DIR = "tests/worksheets/";
+
+describe.each(Object.entries(SHEETS))("messy worksheet %s", (file, labels) => {
+  const text = readFileSync(DIR + file, "utf8");
+
+  it("is in the list, with every question found and no false alarm", () => {
+    expect(readdirSync(DIR).sort()).toEqual(Object.keys(SHEETS).sort());
+    expect(parseAssignment(text).questions.map((q) => q.label)).toEqual(labels);
+    for (const need of NEED_IDS) expect(make(text, need).fidelity).toMatchObject({ missing: [], unsure: [], passed: true });
+  });
+
+  it("raises the alarm for any question that is taken out, whatever the parser thinks", () => {
+    const a = make(text, "adhd").assignment;
+    for (const label of labels) {
+      const without = { ...a, sections: a.sections.map((s) => ({ ...s, blocks: s.blocks.filter((b) => !(b.type === "question" && b.number === label)) })) };
+      expect(checkFidelity(text, without, "english", [], true).unsure, label).not.toEqual([]);
+    }
+  });
+});
+
+describe("tables, poems and maths words", () => {
+  const read = (f: string) => assignmentToPlainText(make(readFileSync(DIR + f, "utf8"), "dyslexia").assignment);
+  it("keeps their lines", () => {
+    expect(read("planets.txt")).toContain("Mars | 2 | 24.6 hours\nJupiter | 95 | 9.9 hours");
+    expect(read("fog.txt")).toContain("The fog comes\non little cat feet.");
+  });
+  it("gives no maths help to a writing task", () => {
+    expect(assignmentToPlainText(make(readFileSync(DIR + "hatchet.txt", "utf8"), "adhd").assignment)).not.toMatch(/numbers|operation|units/);
   });
 });

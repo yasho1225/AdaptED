@@ -51,7 +51,7 @@ export function StudentVisual() {
       <p className="mt-5 text-sm font-semibold text-ink-2">Learning goals</p>
       <p className="mt-1 font-bold">The same as the rest of the class</p>
       <p className="mt-6 flex items-center gap-2 border-t border-rule pt-4 text-sm text-ink-2">
-        <Lock className="size-4 shrink-0" aria-hidden /> No names. No medical details. Nothing is saved.
+        <Lock className="size-4 shrink-0" aria-hidden /> No names. No medical details. Nothing is kept on our side.
       </p>
     </div>
   );
