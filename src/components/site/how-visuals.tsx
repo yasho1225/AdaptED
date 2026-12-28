@@ -2,8 +2,6 @@
 
 import { useMemo } from "react";
 import { Check, Lock } from "lucide-react";
-import { OriginalDocument, barrierRanges } from "@/components/doc/original-document";
-import { detectBarriers, normalize, parseAssignment } from "@/lib/adapt/analyze";
 import { SCIENCE } from "@/lib/adapt/curated/science";
 import { checkFidelity } from "@/lib/adapt/fidelity";
 import { NEEDS, SUPPORTS } from "@/lib/adapt/profile";
@@ -12,47 +10,14 @@ import { NEED_IDS } from "@/lib/adapt/types";
 import { cn } from "@/lib/utils";
 
 /*
- * The three "How it works" pictures. Each one is the product itself, built from the same
- * grade 7 science worksheet and the same code the studio runs: real barriers, real supports,
+ * The two "How it works" pictures. Each one is the product itself, built from the same
+ * grade 7 science worksheet and the same code the studio runs: real supports,
  * the real pre-made versions, and fidelity numbers computed on the spot.
  */
 
 const SAMPLE = SAMPLES[0];
 
-/* 1 · Find what's hard ------------------------------------------------ */
-
-export function FindVisual() {
-  const { text, barriers, shown } = useMemo(() => {
-    const p = parseAssignment(SAMPLE.text);
-    const text = [p.title, ...p.passages].filter(Boolean).join("\n\n");
-    const barriers = detectBarriers(SAMPLE.text);
-    const shown = barrierRanges(normalize(text).trim(), barriers).map((r) => barriers[r.index]);
-    return { text, barriers, shown };
-  }, []);
-
-
-  return (
-    <div data-ui className="sheet overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-rule px-5 py-3 text-sm">
-        <span className="font-bold">Original · grade {SAMPLE.grade} science</span>
-        <span className="tnum shrink-0 rounded-full bg-mark-strong px-2.5 py-0.5 font-bold text-sheet-ink">{shown.length} found in the reading</span>
-      </div>
-      <div className="px-5 pt-4 pb-2 sm:px-6">
-        <OriginalDocument text={text} barriers={barriers} className="line-clamp-[11] text-[0.95rem] text-ink-2" />
-      </div>
-      <ol className="space-y-1.5 border-t border-rule bg-paper/60 px-5 py-4 text-sm sm:px-6">
-        {shown.map((b, i) => (
-          <li key={i} className="flex gap-2.5">
-            <span className="tnum grid size-5 shrink-0 place-items-center rounded bg-mark-strong tnum text-xs font-bold text-sheet-ink">{i + 1}</span>
-            <span className="text-ink-2">{b.issue}</span>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
-/* 2 · Learn about the student ---------------------------------------- */
+/* 1 · Learn about the student ---------------------------------------- */
 
 export function StudentVisual() {
   const need = "dyslexia" as const;
@@ -92,7 +57,7 @@ export function StudentVisual() {
   );
 }
 
-/* 3 · Check the work -------------------------------------------------- */
+/* 2 · Check the work -------------------------------------------------- */
 
 function Tick() {
   return (

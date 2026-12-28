@@ -108,22 +108,19 @@ export function TransformView({ source, profile, result, loading }: Props) {
             <AdaptedDocument assignment={result.assignment} need={need} needs={profile.needs} headingLevel={3} language={writtenIn(result)} />
           </div>
         ) : (
-          <div className="sheet min-h-0 flex-1 rounded-none p-6 sm:p-8" aria-live="polite">
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-8 p-6 sm:p-8" aria-live="polite">
+            {/* The worksheet from the home page, opening while the new version is written. */}
+            <div className="opening-loader" aria-hidden />
             <ol className="space-y-3">
               {steps.map((s, i) => (
                 <li key={i} className="flex items-center gap-3">
-                  <span className={cn("grid size-6 place-items-center rounded-full", s.done ? "bg-ok text-paper" : "border-2 border-rule-strong")}>
-                    {s.done ? <Check className="size-3.5" strokeWidth={3} aria-hidden /> : <Loader2 className="size-3.5 animate-spin text-ink-3" aria-hidden />}
+                  <span className={cn("grid size-6 shrink-0 place-items-center rounded-full", s.done ? "bg-ok text-paper" : "text-ink-3")}>
+                    {s.done ? <Check className="size-3.5" strokeWidth={3} aria-hidden /> : <Loader2 className="size-4 animate-spin" aria-hidden />}
                   </span>
-                  <span className={s.done ? "font-semibold" : "text-ink-3"}>{s.label}</span>
+                  <span className={s.done ? "" : "text-ink-2"}>{s.label}</span>
                 </li>
               ))}
             </ol>
-            <div className="mt-8 space-y-3" aria-hidden>
-              {[72, 92, 64, 88, 56].map((w, i) => (
-                <div key={i} className="h-3.5 animate-pulse rounded bg-paper-2" style={{ width: `${w}%`, animationDelay: `${i * 120}ms` }} />
-              ))}
-            </div>
           </div>
         )}
       </div>

@@ -2,13 +2,14 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { ExternalLink } from "./external-link";
 import { Logo } from "./logo";
+import { frameUrl } from "./opening-frames";
 
 /** Why it matters, said once, with the source. */
 export function Stuck() {
   return (
-    <section aria-label="Why it matters" className="py-20 sm:py-28">
+    <section aria-label="Why it matters" className="py-28 sm:py-44">
       <div className="container-page">
-        <p className="max-w-[24ch] text-[clamp(1.75rem,1.2rem+2.2vw,3rem)] leading-[1.18] font-medium tracking-[-0.02em]">
+        <p className="t-big max-w-[19ch]">
           7.5 million U.S. students get special education services. <span className="text-ink-3">AdaptED starts with the worksheet you already have.</span>
         </p>
         <p className="mt-6 text-sm text-ink-3">
@@ -24,12 +25,14 @@ export function Stuck() {
 
 export function CloseCta() {
   return (
-    <section aria-labelledby="close-heading" className="py-24 text-center sm:py-32">
-      <div className="container-page">
-        <h2 id="close-heading" className="t-head">
-          Bring your next lesson
+    <section aria-labelledby="close-heading" className="closing">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={frameUrl(18)} alt="" width={1000} height={1250} loading="lazy" className="closing-paper" />
+      <div className="container-page relative">
+        <h2 id="close-heading" className="t-big max-w-[11ch]">
+          Open up your next lesson
         </h2>
-        <p className="t-lead mt-4 text-ink-2">Free. No account. Nothing saved.</p>
+        <p className="t-lead mt-6 text-ink-2">Free. No account. Nothing saved.</p>
         <Link href="/studio" className="btn btn-brand mt-8 px-6 text-lg">
           Adapt an assignment <ArrowRight className="size-4" aria-hidden />
         </Link>

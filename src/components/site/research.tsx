@@ -37,9 +37,9 @@ export function Research() {
   };
 
   return (
-    <section id="research" aria-labelledby="research-heading" className="py-20 sm:py-28">
+    <section id="research" aria-labelledby="research-heading" className="py-24 sm:py-36">
       <div className="container-page">
-        <h2 id="research-heading" className="t-head">
+        <h2 id="research-heading" className="t-big">
           Built on research
         </h2>
         <p className="mt-4 max-w-[52ch] text-ink-2">Each version starts with help that research supports for that need. Every kind of help links to its source, and you can turn any of it off.</p>

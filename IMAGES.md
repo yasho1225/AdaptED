@@ -10,6 +10,8 @@ AdaptED's pictures are the product itself: the real sample worksheet, the real a
 
 They are live HTML, not image files, so they always match what the product makes.
 
+The one exception is the crumpled worksheet on the home page (`public/crumple/`). It is the same sample worksheet, crushed and rendered in Blender by the scripts in `tools/crumple/`. When it lies flat, the live HTML sheet takes its place. If the sample's text changes, render it again.
+
 The site also has a generated share image (`src/app/opengraph-image.tsx`) and icons (`src/app/icon.svg`, `src/app/apple-icon.tsx`), drawn in code.
 
 ## Why there are no photos

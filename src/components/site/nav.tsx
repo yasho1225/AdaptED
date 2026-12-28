@@ -81,7 +81,7 @@ export function Nav({ workspace = false }: { workspace?: boolean }) {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-4 focus:z-50 focus:bg-ink focus:px-4 focus:py-2 focus:font-bold focus:text-canvas">
         Skip to the content
       </a>
-      <div className={cn("flex h-16 items-center justify-between gap-3", workspace ? "border-b border-rule px-4 sm:px-6" : "container-page")}>
+      <div className={cn("flex h-16 items-center justify-between gap-3", workspace ? "border-b border-rule px-4 sm:px-6" : "px-4 sm:px-6 lg:px-[2.8vw]")}>
         <Link href="/" aria-label="AdaptED home" className="-mx-1 inline-flex min-h-11 items-center px-1">
           <Logo />
         </Link>

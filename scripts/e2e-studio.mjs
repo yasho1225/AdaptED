@@ -27,6 +27,15 @@ const adapt = async () => {
 
 // Home → workspace.
 await p.goto(base, { waitUntil: "networkidle" });
+if (calm !== "true") {
+  // The versions are dealt at the end of the opening, so scroll through it first.
+  await p.evaluate(() => {
+    const el = document.querySelector(".opening");
+    scrollTo({ top: el.offsetHeight - innerHeight, behavior: "instant" });
+  });
+  await p.waitForSelector('.opening[data-stage="dealt"]');
+  await p.waitForTimeout(900);
+}
 await p.getByRole("tab", { name: "Autism" }).first().click();
 check("home: picking a version shows its numbers", await p.getByText(/Questions kept:/).first().isVisible());
 await p.getByRole("link", { name: "Open this version" }).click();
