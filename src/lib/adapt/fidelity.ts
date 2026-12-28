@@ -121,7 +121,8 @@ function unsureLines(original: string, adapted: AdaptedAssignment, verbatim: boo
     if (!line || FURNITURE.test(line)) continue;
     const reading = words(line).length > 45 && !NUMBERED.test(line);
     if (NUMBERED.test(line)) {
-      const text = line.replace(LABEL, "").split(/ {2,}|\t/)[0];
+      // "T or F  All cells…": the statement after the gap is the question, not the "T or F".
+      const text = line.replace(LABEL, "").replace(/^\W*(?:t(?:rue)?\s*(?:or|\/)\s*f(?:alse)?)\b[\s:.)\]]*(?=\w)/i, "").split(/ {2,}|\t/)[0];
       const best = asked.map((b) => ({ b, s: share(text, b) })).sort((x, y) => y.s - x.s);
       const free = best.find((x) => x.s >= Math.max(enough, best[0].s - 0.001) && !taken.has(x.b));
       if (free) taken.set(free.b, line);
