@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { useMotion } from "@/components/motion/motion-provider";
 import { requestAdaptation } from "@/lib/adapt/client";
 import type { CreateRequest, CreateResult } from "@/lib/adapt/create";
+import { MAX_SOURCE } from "@/lib/adapt/limits";
 import { NEEDS, defaultProfile } from "@/lib/adapt/profile";
 import { SAMPLES } from "@/lib/adapt/samples";
 import type { AdaptResult, LearnerProfile, NeedId } from "@/lib/adapt/types";
@@ -14,6 +15,7 @@ import { PrintCopy, ResultActions, ResultSummary, ResultTabs, TeacherPanel, type
 import { SourcePanel } from "./source-panel";
 import { StudentView } from "./student-view";
 import { OriginalPane, TransformView } from "./transform-view";
+import { useDraft } from "./use-draft";
 import { WhyPanel } from "./why-panel";
 
 /**
@@ -36,6 +38,11 @@ export function Studio({ initialNeed }: { initialNeed?: NeedId }) {
     async (src: string, prof: LearnerProfile, opts: { live?: boolean } = {}) => {
       if (!src.trim()) {
         setError("First, add an assignment. Paste it, upload a file, or pick a sample.");
+        return;
+      }
+      const over = src.trim().length - MAX_SOURCE;
+      if (over > 0) {
+        setError(`Your assignment is ${over.toLocaleString("en-US")} characters too long. Take out a part and adapt it on its own.`);
         return;
       }
       abortRef.current?.abort();
@@ -67,12 +74,21 @@ export function Studio({ initialNeed }: { initialNeed?: NeedId }) {
     [scrollToEl],
   );
 
-  // Coming from the home page's "Open this version": show it right away.
-  useEffect(() => {
-    if (!initialNeed) return;
-    const id = setTimeout(() => void run(SAMPLES[0].text, defaultProfile(initialNeed)), 0);
-    return () => clearTimeout(id);
-  }, [initialNeed, run]);
+  // What was open in this tab before; otherwise, coming from "Open this version", that version right away.
+  useDraft(
+    { from: initialNeed ?? null, source, profile, ran: loading ? null : ran, result: loading ? null : result },
+    (d) => {
+      setSource(d.source);
+      setProfile(d.profile);
+      if (d.ran && d.result) {
+        setRan(d.ran);
+        setResult(d.result);
+      }
+    },
+    () => {
+      if (initialNeed) void run(SAMPLES[0].text, defaultProfile(initialNeed));
+    },
+  );
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -127,7 +143,7 @@ export function Studio({ initialNeed }: { initialNeed?: NeedId }) {
           )}
           <button type="button" className="btn btn-brand min-h-14 w-full whitespace-normal text-lg" onClick={() => void run(source, profile)} disabled={loading}>
             {loading ? "Adapting…" : `${stale ? "Update" : "Adapt"} for ${needLabel}`}
-            {!loading && <ArrowRight className="size-4" aria-hidden />}
+            {!loading && <ArrowRight className="size-4 shrink-0" aria-hidden />}
           </button>
         </div>
       </div>
@@ -148,11 +164,16 @@ export function Studio({ initialNeed }: { initialNeed?: NeedId }) {
             </div>
             {shown && <ResultSummary result={shown} onRunLive={() => void run(ran.source, ran.profile, { live: true })} />}
 
+            {/* Stays on the page once there is a result, so ticks and filled-in blanks survive a look at another tab. */}
+            {shown && (
+              <div role="tabpanel" id="panel-student" aria-labelledby="tab-student" hidden={tab !== "student"} className="min-h-0 flex-1">
+                <StudentView key={shown.generatedAt} result={shown} open={tab === "student"} />
+              </div>
+            )}
+            {(tab !== "student" || !shown) && (
             <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="min-h-0 flex-1">
               {tab === "transform" || !shown ? (
                 <TransformView source={ran.source} profile={ran.profile} result={shown} loading={loading} />
-              ) : tab === "student" ? (
-                <StudentView result={shown} />
               ) : tab === "why" ? (
                 <WhyPanel result={shown} />
               ) : tab === "teacher" ? (
@@ -161,6 +182,7 @@ export function Studio({ initialNeed }: { initialNeed?: NeedId }) {
                 <CompareAll source={ran.source} base={ran.profile} onOpen={openVersion} />
               )}
             </div>
+            )}
             {shown && <PrintCopy result={shown} />}
           </div>
         )}

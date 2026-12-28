@@ -2,13 +2,12 @@
 
 import { useRef, useState } from "react";
 import { FileText, Sparkles, Upload } from "lucide-react";
+import { MAX_SOURCE } from "@/lib/adapt/limits";
 import type { CreateRequest, CreateResult } from "@/lib/adapt/create";
 import { SAMPLES } from "@/lib/adapt/samples";
 import { extractFileText } from "@/lib/extract-file";
 import { cn } from "@/lib/utils";
 import { CreateForm } from "./create-form";
-
-const MAX = 12000;
 
 type Mode = "use" | "create";
 
@@ -30,6 +29,7 @@ export function SourcePanel({ value, onChange, onCreated }: { value: string; onC
     ["use", "Use mine", FileText],
     ["create", "Create with AI", Sparkles],
   ];
+  const over = value.trim().length - MAX_SOURCE;
   const activeSample = SAMPLES.find((s) => s.text === value)?.id;
 
   const onFile = async (file: File | undefined) => {
@@ -37,8 +37,8 @@ export function SourcePanel({ value, onChange, onCreated }: { value: string; onC
     setStatus({ kind: "busy", msg: `Opening ${file.name}…` });
     try {
       const text = await extractFileText(file);
-      onChange(text.slice(0, MAX));
-      setStatus({ kind: "ok", msg: `Loaded ${file.name}${text.length > MAX ? " (only the first 12,000 characters fit)" : ""}. Look it over before you continue.` });
+      onChange(text);
+      setStatus({ kind: "ok", msg: `Loaded ${file.name}. Look it over before you continue.` });
     } catch (e) {
       setStatus({ kind: "error", msg: e instanceof Error ? e.message : "Couldn't read that file." });
     } finally {
@@ -77,7 +77,7 @@ export function SourcePanel({ value, onChange, onCreated }: { value: string; onC
 
       {mode === "create" ? (
         <div role="tabpanel" id="source-panel-create" aria-labelledby="source-tab-create" className="flex flex-1 flex-col">
-          <CreateForm onCreated={created} onError={(msg) => setStatus({ kind: "error", msg })} />
+          <CreateForm onCreated={created} onError={(msg) => setStatus(msg ? { kind: "error", msg } : { kind: "idle" })} />
         </div>
       ) : (
       <div role="tabpanel" id="source-panel-use" aria-labelledby="source-tab-use" className="flex flex-1 flex-col">
@@ -120,8 +120,12 @@ export function SourcePanel({ value, onChange, onCreated }: { value: string; onC
         <textarea
           id="assignment-text"
           value={value}
-          maxLength={MAX}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => {
+            onChange(e.target.value);
+            // "Loaded …" is about the text that was there before.
+            setStatus({ kind: "idle" });
+          }}
+          aria-invalid={over > 0 || undefined}
           placeholder={"Paste your assignment here: the directions, any reading, and the questions.\n\nYou can also drag a PDF or Word file here."}
           className="field block h-36 resize-y text-base leading-relaxed"
           aria-describedby="source-help source-status"
@@ -130,8 +134,12 @@ export function SourcePanel({ value, onChange, onCreated }: { value: string; onC
 
       <p id="source-help" className="mt-2 text-sm text-ink-3">
         Leave out student names. Emails and phone numbers are removed for you.
-        {value.length > MAX * 0.8 && <span className="tnum block text-warn">{value.length.toLocaleString()} of {MAX.toLocaleString()} characters</span>}
       </p>
+      {over > 0 && (
+        <p className="tnum mt-2 rounded-lg bg-warn-soft px-4 py-2.5 text-base text-warn" role="status">
+          This is {over.toLocaleString("en-US")} characters too long. AdaptED reads up to {MAX_SOURCE.toLocaleString("en-US")} at a time, so take out a part and adapt it on its own.
+        </p>
+      )}
       <fieldset className="mt-4">
         <legend className="text-sm font-semibold text-ink-2">Or try a sample</legend>
         <div className="mt-2 flex flex-wrap gap-1.5">

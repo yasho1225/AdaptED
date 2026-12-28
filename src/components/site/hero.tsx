@@ -49,13 +49,13 @@ function PrintedSheet({ marks }: { marks: { start: number; end: number }[] }) {
  * First screen: a crumpled worksheet that is smoothed out as the page is scrolled. Flat, it becomes the real
  * thing: its barriers are marked, then it is dealt into its four versions, like a hand of cards.
  * Picking a version brings that sheet to the front, and the line under the hand gives the numbers
- * AdaptED's own code measured for it. Calm mode starts at the end, with nothing to scroll through.
+ * AdaptED's own code measured for it. Calm mode and very short screens start at the end, with nothing to scroll through.
  */
 export function Hero() {
-  const { calm } = useMotion();
+  const { flat } = useMotion();
   const section = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  useOpening(section, canvas, calm);
+  useOpening(section, canvas, flat);
   const [active, setActive] = useState<Version>("original");
   const marks = useMemo(() => barrierRanges(normalize(SAMPLE.text).trim(), detectBarriers(SAMPLE.text)), []);
 
@@ -76,7 +76,7 @@ export function Hero() {
   /** Keyboard users reach the hand before scrolling to it, so take them there. */
   const showHand = () => {
     const el = section.current;
-    if (calm || !el || el.dataset.stage === "dealt") return;
+    if (flat || !el || el.dataset.stage === "dealt") return;
     window.scrollTo({ top: el.offsetTop + el.offsetHeight - window.innerHeight, behavior: "instant" });
   };
 

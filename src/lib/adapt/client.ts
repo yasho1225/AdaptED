@@ -50,7 +50,7 @@ async function askServer(source: string, profile: LearnerProfile, signal?: Abort
       const data = (await res.json().catch(() => null)) as { error?: string } | null;
       throw new UserError(data?.error ?? "Something went wrong. Please try again.");
     }
-    if (res.status === 429) problem = "rate_limited";
+    problem = res.status === 429 ? "rate_limited" : "server_error";
   } catch (e) {
     if (e instanceof UserError || signal?.aborted) throw e;
   }
@@ -62,17 +62,23 @@ class UserError extends Error {}
 
 /** Asks the server to write a new assignment from a topic (see create.ts). */
 export async function requestCreate(req: CreateRequest, signal?: AbortSignal): Promise<CreateResult> {
-  const res = await fetch("/api/create", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(req),
-    signal,
-  });
+  let res: Response;
+  try {
+    res = await fetch("/api/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req),
+      signal,
+    });
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    throw new Error("AdaptED couldn’t connect. Check your internet connection and try again.");
+  }
   let data: unknown;
   try {
     data = await res.json();
   } catch {
-    throw new Error("The server returned an unexpected response. Please try again.");
+    throw new Error("AdaptED’s server had a problem. Please try again in a minute.");
   }
   if (!res.ok) {
     throw new Error(data && typeof data === "object" && "error" in data ? String((data as { error: unknown }).error) : "Something went wrong.");

@@ -17,6 +17,7 @@ const REASONS: Record<FallbackReason, string> = {
   rate_limited: "the AI is busy right now",
   api_error: "the AI had a problem",
   invalid_output: "the AI’s answer didn’t pass AdaptED’s checks",
+  server_error: "AdaptED’s server had a problem",
   unreachable: "AdaptED’s server couldn’t be reached",
 };
 
@@ -24,18 +25,17 @@ const REASONS: Record<FallbackReason, string> = {
 export function ResultSummary({ result, onRunLive }: { result: AdaptResult; onRunLive: () => void }) {
   const { before, after } = result.metrics;
   const f = result.fidelity;
-  const { language } = result.profile;
   const origin =
     result.source === "ai"
       ? "Made just now by AI. Read it over before you share it."
       : result.source === "curated"
         ? "Pre-made example, not made just now."
-        : `Made without AI, because ${REASONS[result.fallbackReason ?? "api_error"]}. The help is added, but the wording stays close to the original.`;
+        : `Made without AI, because ${REASONS[result.fallbackReason ?? "api_error"]}. ${result.profile.supports.length ? "The help is added, but the wording stays close to the original." : "No kinds of help are turned on, so it is close to the original."}`;
   return (
     <div className="space-y-1.5 text-base text-ink-2">
       <dl className="flex flex-wrap gap-x-6 gap-y-1">
         <Metric label="Questions kept">
-          {f.matchedQuestions} of {f.originalQuestions}
+          {f.originalQuestions ? `${f.matchedQuestions} of ${f.originalQuestions}` : "none found"}
           {f.restored.length > 0 && <span className="font-normal text-warn"> ({f.restored.length} put back word for word)</span>}
         </Metric>
         <Metric label="Words per sentence">
@@ -53,11 +53,22 @@ export function ResultSummary({ result, onRunLive }: { result: AdaptResult; onRu
           </button>
         )}
       </p>
-      {result.source !== "ai" && language !== "english" && (
-        <p className="text-sm text-warn">
-          {language === "simple-english" ? "Simpler English needs AI, which isn’t available right now, so this version keeps the original wording." : "Translating needs AI, which isn’t available right now, so this version is in English."}
-        </p>
+      {f.unsure.length > 0 && (
+        <div className="rounded-lg bg-warn-soft px-4 py-3 text-base text-warn">
+          <p className="font-semibold">{f.unsure.length === 1 ? "One line of your original may be missing. Please check it:" : `${f.unsure.length} lines of your original may be missing. Please check them:`}</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {f.unsure.slice(0, 5).map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+          {f.unsure.length > 5 && <p className="mt-1">And {f.unsure.length - 5} more.</p>}
+        </div>
       )}
+      {result.notices.map((n) => (
+        <p key={n} className="text-sm text-warn">
+          {n}
+        </p>
+      ))}
     </div>
   );
 }
@@ -148,12 +159,13 @@ export function TeacherPanel({ result }: { result: AdaptResult }) {
         ) : (
           <p className="mt-2 text-ink-2">No special tips for this version.</p>
         )}
-        {result.notices.length > 0 && (
-          <ul className="mt-4 space-y-1 text-sm text-warn">
-            {result.notices.map((n, i) => (
-              <li key={i}>{n}</li>
-            ))}
-          </ul>
+        {!PDF_UNSUPPORTED_LANGUAGES.has(p.language) && (
+          <div className="mt-5 border-t border-rule pt-4">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void downloadAdaptedPdf(result, "teacher")}>
+              <Download className="size-4" aria-hidden /> Download the teacher page
+            </button>
+            <p className="mt-2 text-sm text-ink-3">These tips and every change, for your own files. The student’s PDF never names what the student needs help with.</p>
+          </div>
         )}
       </div>
       <div data-ui className="panel p-6">
@@ -190,7 +202,7 @@ const TABS: [ResultTab, string][] = [
 
 export function ResultTabs({ tab, onTab, disabled }: { tab: ResultTab; onTab: (t: ResultTab) => void; disabled: boolean }) {
   return (
-    <div role="tablist" aria-label="Result views" className="-mx-4 flex max-w-[100vw] gap-1 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
+    <div role="tablist" aria-label="Result views" className="flex min-w-0 flex-wrap gap-1">
       {TABS.map(([id, label], i) => (
         <button
           key={id}
@@ -201,7 +213,7 @@ export function ResultTabs({ tab, onTab, disabled }: { tab: ResultTab; onTab: (t
           aria-controls={`panel-${id}`}
           tabIndex={tab === id ? 0 : -1}
           disabled={disabled && tab !== id}
-          className="tab shrink-0"
+          className="tab max-sm:!px-2"
           onClick={() => onTab(id)}
           onKeyDown={(e) => {
             if (e.key === "ArrowRight" || e.key === "ArrowLeft") {

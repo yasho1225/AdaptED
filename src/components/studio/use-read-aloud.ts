@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AdaptedAssignment, OutputLanguage } from "@/lib/adapt/types";
+import { questionName } from "@/lib/adapt/label";
 import { blockId } from "@/components/doc/adapted-document";
 import { stripMarkers } from "@/components/doc/rich-text";
 
@@ -27,7 +28,7 @@ function itemsFor(a: AdaptedAssignment): Item[] {
     items.push({ id: null, text: s.heading });
     s.blocks.forEach((b, bi) => {
       const parts: string[] = [];
-      if (b.type === "question") parts.push(`Question ${b.number ?? ""}.`);
+      if (b.type === "question") parts.push(`${questionName(b.number)}.`);
       if (b.term) parts.push(`${b.term}. ${b.definition ?? ""}`);
       if (b.text) parts.push(stripMarkers(b.text).replace(/____/g, "blank"));
       if (b.items) parts.push(b.items.map((i) => i.replace(/____/g, "blank")).join(". "));

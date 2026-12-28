@@ -98,7 +98,7 @@ ignoreNetwork = true;
 await p.route("**/api/adapt", (r) => r.fulfill({ status: 504, contentType: "text/html", body: "<html>timeout</html>" }));
 await p.locator("#assignment-text").fill("Cells\n\n1. What is a cell?\n2. Name two parts of a plant cell.");
 await adapt();
-check("server error: still gets a version, and says why", /2 of 2/.test(await kept()) && (await text(/server couldn’t be reached/).isVisible()));
+check("server error: still gets a version, and says why", /2 of 2/.test(await kept()) && (await text(/server had a problem/).isVisible()));
 await p.unroute("**/api/adapt");
 ignoreNetwork = false;
 

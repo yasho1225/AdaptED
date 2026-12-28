@@ -1,18 +1,21 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 
 interface MotionContextValue {
   /** Calm mode: no smooth scrolling and no decorative motion. */
   calm: boolean;
+  /** The opening isn't pinned: in Calm mode, or on a screen too short to hold it (a phone on its side). */
+  flat: boolean;
   setCalm: (v: boolean) => void;
   /** Scrolls an element to just below the sticky nav. */
   scrollToEl: (el: HTMLElement) => void;
 }
 
+const SHORT = "(max-height: 540px)";
 const NAV_OFFSET = 64;
 
-const MotionContext = createContext<MotionContextValue>({ calm: true, setCalm: () => {}, scrollToEl: () => {} });
+const MotionContext = createContext<MotionContextValue>({ calm: true, flat: true, setCalm: () => {}, scrollToEl: () => {} });
 
 export function useMotion() {
   return useContext(MotionContext);
@@ -27,6 +30,22 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCalmState(document.documentElement.dataset.calm === "true");
   }, []);
+
+  const [short, setShort] = useState(true);
+  useEffect(() => {
+    const mq = window.matchMedia(SHORT);
+    const sync = () => setShort(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+  const flat = calm || short;
+  // The boot script set this before the first paint; from then on it follows the setting and the screen.
+  const synced = useRef(false);
+  useEffect(() => {
+    if (synced.current) document.documentElement.dataset.flat = String(flat);
+    synced.current = true;
+  }, [flat]);
 
   const setCalm = useCallback((v: boolean) => {
     setCalmState(v);
@@ -43,5 +62,5 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     window.scrollTo({ top, behavior: document.documentElement.dataset.calm === "true" ? "auto" : "smooth" });
   }, []);
 
-  return <MotionContext.Provider value={{ calm, setCalm, scrollToEl }}>{children}</MotionContext.Provider>;
+  return <MotionContext.Provider value={{ calm, flat, setCalm, scrollToEl }}>{children}</MotionContext.Provider>;
 }

@@ -78,6 +78,7 @@ export function buildUserPrompt(source: string, profile: LearnerProfile): string
 
   const inventory = parsed.questions.length
     ? parsed.questions
+        .map((q) => (q.stem ? { ...q, text: `${q.text} (introduces the lettered questions that follow)` } : q))
         .map((q) => `  ${q.label}: ${q.text}${q.choices.length ? `\n     choices: ${q.choices.join(" | ")}` : ""}`)
         .join("\n")
     : "  (No numbered questions detected. Treat each task or prompt in the source as a question and number them 1, 2, 3… in order.)";

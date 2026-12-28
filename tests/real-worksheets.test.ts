@@ -49,7 +49,7 @@ describe("pasted worksheets", () => {
   });
 
   it("gives every question its own label when parts restart at 1", () => {
-    expect(parseAssignment(PARTS).questions.map((q) => q.label)).toEqual(["1", "2", "B1", "B2"]);
+    expect(parseAssignment(PARTS).questions.map((q) => q.label)).toEqual(["A1", "A2", "B1", "B2"]);
   });
 
   it.each([VOLCANO, ONE_LINE, ESSAY, PARTS, TEA])("keeps every question for every need", (text) => {
@@ -70,14 +70,14 @@ describe("pasted worksheets", () => {
 });
 
 describe("when the server can't answer", () => {
-  it.each([["a timeout page", () => Promise.resolve(new Response("<html>504</html>", { status: 504 }))], ["no connection", () => Promise.reject(new TypeError("Failed to fetch"))]])(
+  it.each([["a timeout page", () => Promise.resolve(new Response("<html>504</html>", { status: 504 })), "server_error"], ["no connection", () => Promise.reject(new TypeError("Failed to fetch")), "unreachable"]])(
     "the browser builds the version itself: %s",
-    async (_name, respond) => {
+    async (_name, respond, reason) => {
       vi.stubGlobal("fetch", vi.fn(respond));
       const { requestAdaptation } = await import("@/lib/adapt/client");
       const r = await requestAdaptation(TEA, defaultProfile("adhd"));
       expect(r.source).toBe("offline");
-      expect(r.fallbackReason).toBe("unreachable");
+      expect(r.fallbackReason).toBe(reason);
       expect(r.fidelity.missing).toEqual([]);
       vi.unstubAllGlobals();
     },

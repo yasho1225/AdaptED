@@ -5,6 +5,8 @@ import { FRAMES, frameUrl } from "./opening-frames";
 
 /** Where each part of the opening starts and ends, as a share of the scroll. */
 const OPEN = [0.01, 0.46] as const;
+/** The sheet is in its place before it is flat, so the space above it doesn't stay empty. */
+const MOVE = [0.01, 0.3] as const;
 const SWAP = [0.45, 0.52] as const;
 const MARK = [0.52, 0.7] as const;
 const DEAL = [0.76, 0.97] as const;
@@ -16,14 +18,14 @@ const ease = (t: number) => t * t * (3 - 2 * t);
 /**
  * Ties the opening to the scroll: the crumpled worksheet is smoothed out, the live sheet takes the picture's
  * place, its barriers are marked, and the hand is dealt. The pictures load coarse to fine, so the
- * sheet can open before all of them have arrived. Does nothing in Calm mode.
+ * sheet can open before all of them have arrived. Does nothing when the opening is flat (Calm mode, short screens).
  */
-export function useOpening(section: RefObject<HTMLElement | null>, canvas: RefObject<HTMLCanvasElement | null>, calm: boolean) {
+export function useOpening(section: RefObject<HTMLElement | null>, canvas: RefObject<HTMLCanvasElement | null>, flat: boolean) {
   useEffect(() => {
     const el = section.current;
     const cv = canvas.current;
     const ctx = cv?.getContext("2d");
-    if (calm || !el || !cv || !ctx) return;
+    if (flat || !el || !cv || !ctx) return;
 
     const small = window.innerWidth < 640;
     const pictures: (HTMLImageElement | undefined)[] = new Array(FRAMES);
@@ -58,7 +60,7 @@ export function useOpening(section: RefObject<HTMLElement | null>, canvas: RefOb
       }
       const s = el.style;
       s.setProperty("--open", part(at, OPEN).toFixed(4));
-      s.setProperty("--move", ease(part(at, OPEN)).toFixed(4));
+      s.setProperty("--move", ease(part(at, MOVE)).toFixed(4));
       s.setProperty("--swap", part(at, SWAP).toFixed(4));
       s.setProperty("--marked", part(at, MARK).toFixed(4));
       s.setProperty("--deal", ease(part(at, DEAL)).toFixed(4));
@@ -101,5 +103,5 @@ export function useOpening(section: RefObject<HTMLElement | null>, canvas: RefOb
       delete el.dataset.stage;
       delete el.dataset.drawn;
     };
-  }, [section, canvas, calm]);
+  }, [section, canvas, flat]);
 }

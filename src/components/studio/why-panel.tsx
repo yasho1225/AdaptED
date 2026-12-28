@@ -74,13 +74,14 @@ export function WhyPanel({ result }: { result: AdaptResult }) {
       <aside className="space-y-4">
         <div data-ui className="panel p-5">
           <h3 className="flex items-center gap-2 font-sans text-base font-bold">
-            <ShieldCheck className="size-5 text-ok" aria-hidden /> Nothing was lost
+            <ShieldCheck className={cn("size-5", f.passed ? "text-ok" : "text-warn")} aria-hidden /> {f.passed ? "Nothing was lost" : "Please check"}
           </h3>
           <p className="mt-1 text-xs text-ink-3">AdaptED checked this itself. It doesn&apos;t just trust the AI.</p>
           <dl className="mt-3 space-y-2 text-sm">
             <Row label="Questions kept" value={`${f.matchedQuestions} / ${f.originalQuestions}`} ok={f.missing.length === 0} />
             {f.restored.length > 0 && <Row label="Put back word for word" value={f.restored.join(", ")} ok={false} />}
             <Row label="Answer choices kept" value={f.choicesPreserved ? "All" : "Some missing"} ok={f.choicesPreserved} />
+            {f.unsure.length > 0 && <Row label="Lines that may be missing" value={String(f.unsure.length)} ok={false} />}
             {f.altered.length > 0 && <Row label="Reworded, please check" value={f.altered.map((q) => `#${q}`).join(", ")} ok={false} />}
             <Row label="Key words kept" value={f.vocabularyKept.length ? f.vocabularyKept.join(", ") : "—"} ok={f.vocabularyDropped.length === 0} />
             {f.vocabularyDropped.length > 0 && <Row label="Key words missing" value={f.vocabularyDropped.join(", ")} ok={false} />}

@@ -138,7 +138,7 @@ export const SCIENCE: Record<NeedId, AdaptedAssignment> = {
 
   adhd: {
     title: "Photosynthesis and Ecosystems — Work Plan",
-    studentIntro: "Six short steps, about 20 minutes. Finish a step, tick it, move on.",
+    studentIntro: "Short steps, about 20 minutes. Finish a step, tick it, move on.",
     estimatedMinutes: 20,
     sections: [
       {

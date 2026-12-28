@@ -25,6 +25,7 @@ export function CreateForm({ onCreated, onError }: { onCreated: (r: CreateResult
       return;
     }
     setBusy(true);
+    onError("");
     try {
       onCreated(await requestCreate(req), req);
     } catch (err) {
@@ -60,7 +61,10 @@ export function CreateForm({ onCreated, onError }: { onCreated: (r: CreateResult
       )}
       <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Ideas">
         {IDEAS.map((t) => (
-          <button key={t} type="button" className="chip text-[0.82rem] text-ink-2" onClick={() => set("topic", t)}>
+          <button key={t} type="button" className="chip text-[0.82rem] text-ink-2" onClick={() => {
+              set("topic", t);
+              setMissing(false);
+            }}>
             {t}
           </button>
         ))}

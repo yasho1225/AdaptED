@@ -44,7 +44,10 @@ export async function extractFileText(file: File): Promise<string> {
   }
 
   if (file.type.startsWith("text/") || /\.(txt|md|rtf)$/.test(name)) {
-    return tidy(await file.text());
+    const text = tidy(await file.text());
+    if (name.endsWith(".rtf") || text.startsWith("{\\rtf")) throw new Error("AdaptED can't read RTF files. Open it in Word or Google Docs and save it as .docx or PDF, or paste the text.");
+    if (!text) throw new Error("There's no text in this file.");
+    return text;
   }
 
   throw new Error("AdaptED can read PDF, Word (.docx), and text files.");

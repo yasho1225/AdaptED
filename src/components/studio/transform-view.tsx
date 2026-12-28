@@ -16,14 +16,21 @@ interface Props {
   loading: boolean;
 }
 
-/** Both frames fill the space there is and scroll on their own, so the two versions read side by side. */
-const FRAME = "h-[70svh] min-h-[26rem] @3xl:h-auto @3xl:max-h-[calc(100dvh-16.5rem)]";
+/**
+ * Side by side, both frames fill the space there is and scroll on their own. On phones there is one at a
+ * time, as long as it needs to be, so the page itself scrolls and nothing scrolls inside it.
+ */
+const FRAME = "min-h-[26rem] @3xl:min-h-[26rem] @3xl:max-h-[calc(100dvh-16.5rem)]";
+type Side = "new" | "original";
 
 function useBarriers(source: string, result: AdaptResult | null): Barrier[] {
   return useMemo(() => {
+    // What was found before adapting stays found; the AI can only add to it.
     const clean = normalize(source).trim();
-    const fromResult = (result?.assignment.barriers ?? []).map((b) => ({ ...b, quote: normalize(b.quote) })).filter((b) => clean.includes(b.quote));
-    return fromResult.length >= 2 ? fromResult : detectBarriers(source);
+    const own = detectBarriers(source);
+    if (result?.source !== "ai") return own;
+    const more = result.assignment.barriers.map((b) => ({ ...b, quote: normalize(b.quote) })).filter((b) => clean.includes(b.quote) && !own.some((o) => o.quote.includes(b.quote) || b.quote.includes(o.quote)));
+    return [...own, ...more];
   }, [source, result]);
 }
 
@@ -94,11 +101,23 @@ export function TransformView({ source, profile, result, loading }: Props) {
     },
   ];
 
+  const [side, setSide] = useState<Side>("new");
+  const only = (s: Side) => (side === s || !result ? (s === "original" && !result ? "hidden @3xl:flex" : "") : "hidden @3xl:flex");
+
   return (
     <div className="grid gap-4 @3xl:h-full @3xl:grid-cols-2">
-      <OriginalPane source={source} title="Original" need={need} barriers={barriers} className={FRAME} />
+      {result && (
+        <div role="group" aria-label="Show" className="grid grid-cols-2 gap-1 rounded-xl bg-surface p-1 @3xl:hidden">
+          {(["new", "original"] as const).map((s) => (
+            <button key={s} type="button" aria-pressed={side === s} onClick={() => setSide(s)} className="tab">
+              {s === "new" ? "New version" : "Original"}
+            </button>
+          ))}
+        </div>
+      )}
+      <OriginalPane source={source} title="Original" need={need} barriers={barriers} className={cn(FRAME, only("original"))} />
 
-      <div data-ui className={cn("panel adapted-pane flex flex-col overflow-hidden", FRAME, `need-${need}`)}>
+      <div data-ui className={cn("panel adapted-pane flex flex-col overflow-hidden", FRAME, only("new"), `need-${need}`)}>
         <div className="flex min-h-12 items-center gap-2.5 px-5 py-2">
           <span aria-hidden className="size-2 shrink-0 rounded-full bg-[color:var(--need)]" />
           <h2 className="label !text-ink">New version for {needLabel}</h2>

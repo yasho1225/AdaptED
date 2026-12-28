@@ -2,12 +2,13 @@
 
 import type { jsPDF as JsPDF } from "jspdf";
 import type { AdaptedAssignment, AdaptResult, Block, NeedId } from "@/lib/adapt/types";
+import { answerLines, questionName } from "@/lib/adapt/label";
 import { NEEDS } from "@/lib/adapt/profile";
 import { getResearch } from "@/lib/adapt/research";
 
 /**
- * Printable PDF of the adapted assignment (student pages) plus an optional
- * teacher page. Dyslexia profiles get larger type, wider line spacing and a
+ * Printable PDF of the adapted assignment, and separately a page for the teacher, so nothing about
+ * the student's needs is on what the student is handed. Dyslexia profiles get larger type, wider line spacing and a
  * cream page, following the BDA style guide.
  */
 
@@ -28,6 +29,8 @@ interface Ctx {
   lead: number;
   accent: [number, number, number];
   cream: boolean;
+  /** Only measuring: moves down the page without drawing on it. */
+  dry?: boolean;
 }
 
 function newPage(c: Ctx) {
@@ -41,6 +44,18 @@ function paintPage(c: Ctx) {
   const w = c.doc.internal.pageSize.getWidth();
   c.doc.setFillColor(253, 248, 232);
   c.doc.rect(0, 0, w, c.pageH, "F");
+}
+
+/** How far down the page something reaches when drawn. */
+function heightOf(c: Ctx, draw: (c: Ctx) => void): number {
+  const m: Ctx = { ...c, y: 0, pageH: Infinity, dry: true };
+  draw(m);
+  return m.y;
+}
+
+/** Starts a new page when this wouldn't fit on what is left of this one. */
+function keep(c: Ctx, h: number) {
+  if (h <= c.pageH - c.margin * 2) ensure(c, h);
 }
 
 function ensure(c: Ctx, h: number) {
@@ -93,7 +108,7 @@ function rich(c: Ctx, text: string, opts: { x?: number; width?: number; size?: n
         ensure(c, lineH);
         x = x0;
       }
-      doc.text(t.word, x, c.y + size * 0.3528);
+      if (!c.dry) doc.text(t.word, x, c.y + size * 0.3528);
       x += w;
     }
     c.y += lineH;
@@ -108,12 +123,13 @@ function heading(c: Ctx, text: string, size: number) {
 }
 
 function box(c: Ctx, x: number, y: number) {
+  if (c.dry) return;
   c.doc.setDrawColor(...c.accent);
   c.doc.setLineWidth(0.4);
   c.doc.rect(x, y, 4, 4);
 }
 
-function block(c: Ctx, b: Block, dirNo: number) {
+function block(c: Ctx, b: Block, dirNo: number, lines: number) {
   const muted: [number, number, number] = [80, 86, 104];
   switch (b.type) {
     case "text":
@@ -140,7 +156,7 @@ function block(c: Ctx, b: Block, dirNo: number) {
       break;
     case "question": {
       ensure(c, 20);
-      rich(c, `Question ${b.number ?? ""}`, { size: c.size * 0.75, bold: true, color: c.accent });
+      rich(c, questionName(b.number), { size: c.size * 0.75, bold: true, color: c.accent });
       rich(c, b.text ?? "", { bold: true });
       b.items?.forEach((it) => rich(c, `○  ${it}`, { x: c.margin + 6 }));
       const s = b.supports;
@@ -150,13 +166,12 @@ function block(c: Ctx, b: Block, dirNo: number) {
       if (s?.wordBank) rich(c, `Word bank: ${s.wordBank.join(", ")}`, { x: c.margin + 6, size: c.size * 0.9, color: muted });
       if (s?.hint) rich(c, `Hint: ${s.hint}`, { x: c.margin + 6, size: c.size * 0.9, color: muted });
       if (s?.responseOptions) rich(c, `Ways to answer: ${s.responseOptions.join(" · ")}`, { x: c.margin + 6, size: c.size * 0.9, color: muted });
-      if (!b.items?.length) {
-        const lines = 3;
+      if (lines) {
         const gap = c.size * 0.3528 * 2.1;
         ensure(c, lines * gap + 2);
         c.doc.setDrawColor(190, 186, 170);
         c.doc.setLineWidth(0.2);
-        for (let i = 1; i <= lines; i++) c.doc.line(c.margin + 6, c.y + i * gap, c.margin + c.width, c.y + i * gap);
+        for (let i = 1; !c.dry && i <= lines; i++) c.doc.line(c.margin + 6, c.y + i * gap, c.margin + c.width, c.y + i * gap);
         c.y += lines * gap + 2;
       }
       c.y += 3;
@@ -199,24 +214,31 @@ function studentPages(c: Ctx, a: AdaptedAssignment) {
   rich(c, "Name: ______________________    Date: ____________", { size: c.size * 0.9 });
   c.y += 4;
   a.sections.forEach((sec, si) => {
-    ensure(c, 18);
-    heading(c, `${sec.heading}${sec.minutes ? `  ·  ${sec.minutes} min` : ""}`, c.size + 3);
-    if (sec.purpose) rich(c, sec.purpose, { size: c.size * 0.9, color: [80, 86, 104] });
+    const top = (m: Ctx) => {
+      heading(m, `${sec.heading}${sec.minutes ? `  ·  ${sec.minutes} min` : ""}`, c.size + 3);
+      if (sec.purpose) rich(m, sec.purpose, { size: c.size * 0.9, color: [80, 86, 104] });
+    };
     let dir = 0;
-    sec.blocks.forEach((b) => {
+    // Every block stays on one page, answer lines included, and a heading stays with what follows it.
+    const parts = sec.blocks.map((b, i) => {
       if (b.type === "direction") dir += 1;
-      block(c, b, dir);
+      const no = dir;
+      return (m: Ctx) => block(m, b, no, b.type === "question" ? answerLines(b, sec.blocks[i + 1]) : 0);
+    });
+    keep(c, heightOf(c, (m) => [top, ...parts.slice(0, 1)].forEach((d) => d(m))));
+    top(c);
+    parts.forEach((d) => {
+      keep(c, heightOf(c, d));
+      d(c);
     });
     if (si < a.sections.length - 1) c.y += 3;
   });
 }
 
 function teacherPage(c: Ctx, r: AdaptResult) {
-  c.cream = false;
-  newPage(c);
   const a = r.assignment;
-  heading(c, "Teacher page — what changed and why", 16);
-  rich(c, `Profile: ${r.profile.needs.map((n) => NEEDS[n].label).join(" + ")} · ${r.profile.expectations === "accommodate" ? "Accommodation (same learning goals)" : "Modified expectations"}`, { size: 10, color: [80, 86, 104] });
+  heading(c, "Teacher page: what changed and why", 16);
+  rich(c, `Made for: ${r.profile.needs.map((n) => NEEDS[n].label).join(" + ")} · ${r.profile.expectations === "accommodate" ? "Accommodation (same learning goals)" : "Modified expectations"}`, { size: 10, color: [80, 86, 104] });
   rich(c, `Questions preserved: ${r.fidelity.matchedQuestions}/${r.fidelity.originalQuestions}${r.fidelity.restored.length ? ` (restored word-for-word: ${r.fidelity.restored.join(", ")})` : ""}`, { size: 10, color: [80, 86, 104] });
   c.y += 3;
   a.changes.forEach((ch, i) => {
@@ -237,11 +259,11 @@ function teacherPage(c: Ctx, r: AdaptResult) {
 /** Languages whose scripts the built-in PDF fonts cannot draw — use the browser's print-to-PDF instead. */
 export const PDF_UNSUPPORTED_LANGUAGES = new Set(["chinese", "arabic", "hindi", "vietnamese"]);
 
-export async function downloadAdaptedPdf(result: AdaptResult, includeTeacherPage = true) {
+export async function downloadAdaptedPdf(result: AdaptResult, page: "student" | "teacher" = "student") {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "mm", format: "letter" });
   const need = result.profile.needs[0];
-  const dyslexia = result.profile.needs.includes("dyslexia");
+  const dyslexia = page === "student" && result.profile.needs.includes("dyslexia");
   const c: Ctx = {
     doc,
     y: 18,
@@ -254,10 +276,11 @@ export async function downloadAdaptedPdf(result: AdaptResult, includeTeacherPage
     cream: dyslexia,
   };
   paintPage(c);
-  studentPages(c, result.assignment);
-  if (includeTeacherPage) teacherPage(c, result);
+  if (page === "teacher") teacherPage(c, result);
+  else studentPages(c, result.assignment);
   const slug = result.assignment.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "assignment";
-  doc.save(`adapted-${slug}-${result.profile.needs.join("-")}.pdf`);
+  // The student's file name doesn't say what the student needs help with either.
+  doc.save(page === "teacher" ? `teacher-page-${slug}-${result.profile.needs.join("-")}.pdf` : `${slug}.pdf`);
 }
 
 export function assignmentToPlainText(a: AdaptedAssignment): string {
@@ -277,7 +300,7 @@ export function assignmentToPlainText(a: AdaptedAssignment): string {
           out.push(`${dir}. ${t}`);
           break;
         case "question":
-          out.push(`Question ${b.number}: ${t}`);
+          out.push(`${questionName(b.number)}: ${t}`);
           b.items?.forEach((i) => out.push(`   ${i}`));
           if (b.supports?.length) out.push(`   How much: ${b.supports.length}`);
           b.supports?.steps?.forEach((st, i) => out.push(`   ${i + 1}) ${st.replace(/\*\*/g, "")}`));

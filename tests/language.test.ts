@@ -40,8 +40,8 @@ describe("languages", () => {
     const { adaptAssignment } = await import("@/lib/adapt/service");
     const r = await adaptAssignment(science, { ...defaultProfile("autism"), language: "french" });
     expect(r.source).toBe("offline");
-    expect(r.notices.join(" ")).toMatch(/Translation needs the AI engine/);
+    expect(r.notices.join(" ")).toMatch(/Translating needs AI/);
     const s = await adaptAssignment(science, { ...defaultProfile("autism"), language: "simple-english" });
-    expect(s.notices.join(" ")).toMatch(/Simpler English needs the AI engine/);
+    expect(s.notices.join(" ")).toMatch(/Simpler English needs AI/);
   });
 });

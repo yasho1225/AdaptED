@@ -6,7 +6,9 @@
  * selected supports. It cannot paraphrase like the AI can, and the UI says so.
  */
 import {
+  BLANK,
   IDIOMS,
+  answerable,
   detectBarriers,
   keyVocabulary,
   parseAssignment,
@@ -16,6 +18,7 @@ import {
   type ParsedQuestion,
 } from "./analyze";
 import { meaningOf } from "./glossary";
+import { questionName } from "./label";
 import type {
   AdaptedAssignment,
   Block,
@@ -132,7 +135,39 @@ function definitionFor(term: string, passages: string[]): string | undefined {
 
 /** Pure calculation, with no story and so no units: "3/4 + 1/8 =", "Simplify 12/16." */
 function isBareMath(q: ParsedQuestion): boolean {
-  return /\d/.test(q.text) && words(q.text).filter((w) => /[a-z]{2}/i.test(w)).length <= 4 && (/[=+×÷*/−-]/.test(q.text) || /\b(simplify|solve|evaluate|round|convert|factor)\b/i.test(q.text));
+  return /\d/.test(q.text) && words(q.text).filter((w) => /[a-z]{2}/i.test(w)).length <= 4 && (/[=+×÷*/−-]|\d\s*x\s*\d/i.test(q.text) || /\b(simplify|solve|evaluate|round|convert|factor)\b/i.test(q.text));
+}
+
+const isTrueFalse = (q: ParsedQuestion) => /\btrue\s*(?:or|\/|,)\s*false\b|\bT\s*\/\s*F\b|^T\s+F\b/i.test(q.text);
+const blanksIn = (q: ParsedQuestion) => q.text.match(BLANK)?.length ?? 0;
+
+/** How long a piece of writing the question asks for, when it says so. */
+function essayLength(q: ParsedQuestion): { label: string; minutes: number } | undefined {
+  const count = q.text.match(/\b(\d{2,4})(?:\s*[-–]\s*(\d{2,4}))?[\s-]*words?\b/i);
+  if (count) {
+    const n = Number(count[2] ?? count[1]);
+    return { label: `${count[2] ? `${count[1]}–${count[2]}` : `About ${count[1]}`} words`, minutes: Math.max(5, Math.round(n / 10 / 5) * 5) };
+  }
+  const long = q.text.match(/\b(\d+|one|two|three|four|five|six)[\s-]*(paragraph|page)s?\b/i);
+  if (long) {
+    const n = Number(long[1]) || ["one", "two", "three", "four", "five", "six"].indexOf(long[1].toLowerCase()) + 1;
+    const unit = long[2].toLowerCase();
+    return { label: `${n} ${unit}${n === 1 ? "" : "s"}`, minutes: n * (unit === "page" ? 25 : 8) };
+  }
+  return /\bessay\b/i.test(q.text) ? { label: "An essay. Ask your teacher how long", minutes: 40 } : undefined;
+}
+
+/** Steps for a sum with no story, written for the kind of sum it is. Whole-number sums need none. */
+function sumSteps(q: ParsedQuestion): string[] | undefined {
+  const fractions = q.text.match(/\d+\s*\/\s*\d+/g) ?? [];
+  if (/\bsimplif|\breduce\b/i.test(q.text) && fractions.length === 1) return ["Find a number that divides the top and the bottom.", "Divide both by it.", "Do it again until no number divides both."];
+  if (fractions.length < 2) return undefined;
+  if (/[÷]/.test(q.text)) return ["Flip the second fraction upside down.", "Multiply the top numbers. Multiply the bottom numbers.", "Make the answer as simple as you can."];
+  if (/[×*]|\d\s*x\s*\d/i.test(q.text)) return ["Multiply the top numbers.", "Multiply the bottom numbers.", "Make the answer as simple as you can."];
+  const op = /\+/.test(q.text) ? "Add" : /[−–-]/.test(q.text) ? "Subtract" : undefined;
+  if (!op) return undefined;
+  const same = new Set(fractions.map((f) => f.split("/")[1].trim())).size === 1;
+  return [...(same ? [] : ["Rewrite the fractions so the bottom numbers match."]), `${op} the top numbers. Keep the bottom number.`, "Make the answer as simple as you can."];
 }
 
 function isMath(q: ParsedQuestion): boolean {
@@ -150,7 +185,8 @@ function iconFor(q: ParsedQuestion): CueIcon {
 
 function starterFor(q: ParsedQuestion): string[] {
   const t = q.text.toLowerCase().replace(/\([^)]*\)/g, "").replace(/\s+/g, " ");
-  if (q.choices.length) return [];
+  if (q.choices.length || q.stem || isTrueFalse(q) || blanksIn(q)) return [];
+  if (essayLength(q)) return ["This essay is about ___.", "One reason is ___.", "This matters because ___."];
   if (isBareMath(q)) return ["My answer is ___."];
   if (isMath(q)) return ["The answer is ___ (write the units)."];
   const pair = t.match(/what (?:are|is) the ([a-z ]+?) and ([a-z ]+?) of /);
@@ -159,7 +195,14 @@ function starterFor(q: ParsedQuestion): string[] {
   if (/\bpredict\b/.test(t)) return ["I predict that ___ because ___."];
   if (/calculat|show how you/.test(t)) return ["My calculation: ___ = ___.", "So the answer is ___."];
   if (/\bhow\b.*\b(supports?|uses?|shows?|persuade)\b/.test(t)) return ["The author uses ___ to ___.", "For example, \"___\" shows ___."];
-  if (/compare|contrast|similar|differ/.test(t)) return ["___ and ___ are alike because ___.", "They are different because ___."];
+  // In the order the question asks for them, and only what it asks for.
+  const both = /compare/.test(t) && !/differ|contrast/.test(t);
+  const alike = both ? 0 : t.search(/compare|similar|alike|in common/);
+  const differ = both ? 1 : t.search(/contrast|differ(?!ent (?:kinds?|types?|ways?|parts?))/);
+  if (alike >= 0 || differ >= 0) {
+    const pairs: [number, string][] = [[alike, "___ and ___ are alike because ___."], [differ, "___ and ___ are different because ___."]];
+    return pairs.filter(([at]) => at >= 0).sort((a, b) => a[0] - b[0]).map(([, text]) => text);
+  }
   if (/\birony|ironic\b/.test(t)) return ["Lincoln expected ___, but actually ___."].map((x) => (/lincoln/.test(t) ? x : "The speaker expected ___, but actually ___."));
   if (/\bis .+ correct\b|\bis .+ right\b/.test(t)) return ["___ is (correct / not correct) because ___."];
   if (/\bwhy\b/.test(t)) return ["___ because ___."];
@@ -168,15 +211,26 @@ function starterFor(q: ParsedQuestion): string[] {
   if (/\b(opinion|agree|believe|would you)\b/.test(t)) return ["I think ___ because ___."];
   if (/\bwhat does .+ argue\b/.test(t)) return ["The author argues that ___.", "One piece of evidence is \"___\"."];
   if (/\b(describe|explain)\b/.test(t)) return ["___ because ___.", "For example, ___."];
-  return ["My answer is ___ because ___."];
+  if (/^\s*who\b/.test(t)) return ["It was ___."];
+  if (/^\s*when\b/.test(t)) return ["It happened in ___."];
+  if (/\bwhat'?s\b|\bwhat (?:is|are)\b/.test(t)) return ["It is ___."];
+  return /\?/.test(t) ? ["My answer is ___ because ___."] : [];
 }
 
 function lengthFor(q: ParsedQuestion): string {
+  if (q.choices.length) return "Choose 1 answer";
+  if (isTrueFalse(q)) return "Write true or false";
+  const gaps = blanksIn(q);
+  if (gaps) return gaps === 1 ? "Fill in the blank" : `Fill in ${gaps} blanks`;
+  const essay = essayLength(q);
+  if (essay) return essay.label;
+  // A lone word to define or match.
+  if (words(q.text).length <= 3 && !/[?\d]/.test(q.text)) return "A short answer";
   const explicit = q.text.match(/\b(\d+|one|two|three|four|five)\s*(?:-|–|to)?\s*(?:\d+\s*)?(sentences?|words?|paragraphs?|examples?|reasons?)\b/i);
   if (explicit) return explicit[0];
   const t = q.text.toLowerCase();
-  if (q.choices.length) return "Choose 1 answer";
-  if (isBareMath(q)) return "Show each step + the answer";
+  if (isBareMath(q)) return sumSteps(q) ? "Show each step + the answer" : "Write the answer";
+  if (/^\s*(draw|sketch|label|circle|underline|highlight|match)\b/i.test(t)) return "No sentences needed";
   if (isMath(q)) return "Show your work + answer with units";
   if (/\b(evidence|quote|quotation)s?\b/.test(t)) return "2–4 sentences with evidence from the text";
   if (/\b(name|list|identify)\b/.test(t)) return "A short list";
@@ -186,6 +240,16 @@ function lengthFor(q: ParsedQuestion): string {
 
 function openEndedSteps(q: ParsedQuestion): string[] | undefined {
   const t = q.text.toLowerCase();
+  if (essayLength(q)) {
+    return [
+      "Write your main idea in one sentence.",
+      "List the points you will make, one for each paragraph.",
+      "Write the first paragraph. Say what the essay is about.",
+      "Write one paragraph for each point. Give a fact or an example.",
+      "Write the last paragraph. Say your main idea again in new words.",
+      "Read it out loud and fix what sounds wrong.",
+    ];
+  }
   if (/\b(imagine|feel|feels|felt|perspective|point of view|would you|opinion|agree)\b/.test(t)) {
     return [
       "Find the part of the text the question is about.",
@@ -231,13 +295,23 @@ function chunkText(passage: string, maxWords: number): string[] {
   return paras;
 }
 
+/** The sentence that says what a paragraph is about. Notes, poems' lines and directions have none. */
+function keyIdeaOf(passage: string): string | undefined {
+  // "The Nile: The Nile is…" — the heading isn't part of the idea.
+  const sentences = splitSentences(passage.replace(/^[A-Z][^.?!:]{0,50}:\s+(?=[A-Z])/, ""));
+  if (sentences.length < 2 || words(passage).length < 25) return undefined;
+  return sentences.slice(0, 2).find((s) => words(s).length >= 6 && /[.!]["”]?$/.test(s) && !/^(read|answer|use|look|write|complete|follow|name|date|by|part|section|as we)\b/i.test(s));
+}
+
 function readMinutes(text: string): number {
   return Math.max(2, Math.ceil(words(text).length / 110));
 }
 
 function questionMinutes(q: ParsedQuestion): number {
-  if (q.choices.length) return 1;
-  return isMath(q) ? 4 : 3;
+  if (q.stem) return 0;
+  if (q.choices.length || isTrueFalse(q) || blanksIn(q)) return 1;
+  if (isBareMath(q)) return sumSteps(q) ? 3 : 1;
+  return essayLength(q)?.minutes ?? (isMath(q) ? 4 : 3);
 }
 
 const SPOKEN_ALT: [RegExp, string][] = [
@@ -268,10 +342,13 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
 
   const topic = (parsed.title ?? "")
     .replace(/^(close reading|lesson|unit|worksheet|assignment|homework)\s*[:\-–—]\s*/i, "")
-    .replace(/\s+(worksheet|practice|assignment|homework|quiz|review)$/i, "")
+    .replace(/\s+(worksheet|practice|assignment|homework|hw|quiz|test|review)$/i, "")
     .trim();
   const onTopic = topic ? ` about ${topic}` : "";
-  const qCount = parsed.questions.filter((q) => !/[a-h]$/.test(q.label)).length || parsed.questions.length;
+  // The same number everywhere: every question that takes an answer.
+  const toAnswer = answerable(parsed);
+  const qCount = toAnswer.length;
+  const answerAll = `answer ${qCount} question${qCount === 1 ? "" : "s"}`;
   const readingWords = parsed.passages.join(" ");
   const totalMinutes = (parsed.passages.length ? readMinutes(readingWords) : 0) + parsed.questions.reduce((m, q) => m + questionMinutes(q), 0);
 
@@ -287,7 +364,7 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
         {
           type: "direction",
           icon: "write",
-          text: emph(vocab[0] ? `Write your name at the top. Then circle the word "${vocab[0]}" the first time you see it.` : "Write your name at the top and number your paper 1 to " + qCount + "."),
+          text: emph(vocab[0] ? `Write your name at the top. Then circle the word "${vocab[0]}" the first time you see it.` : `Write your name at the top. Then read ${toAnswer[0] ? `${questionName(toAnswer[0].label).replace(/^Question/, "question")}` : "the directions"}.`),
         },
       ],
     });
@@ -296,10 +373,10 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
 
   // ---------- Expectations
   const expectationItems = [
-    `What I will do: ${parsed.passages.length ? "read the text" + onTopic + " and " : ""}answer ${qCount} question${qCount === 1 ? "" : "s"}.`,
-    `How much: ${parsed.questions.map((q) => `#${q.label} — ${lengthFor(q)}`).join("; ") || "complete each task"}.`,
+    `What I will do: ${parsed.passages.length ? "read the text" + onTopic + " and " : ""}${answerAll}.`,
+    `How much: ${toAnswer.map((q) => `${/\d/.test(q.label) ? "#" : ""}${q.label}: ${lengthFor(q)}`).join("; ") || "complete each task"}.`,
     `How long: about ${Math.max(5, totalMinutes)} minutes.`,
-    `I am finished when: every question has an answer and I checked my work.`,
+    `I am finished when: ${qCount === 1 ? "I have answered the question" : "every question has an answer"} and I checked my work.`,
     `Then I will: hand it in and read quietly or do my next task.`,
   ];
   if (has("explicit-expectations")) {
@@ -346,12 +423,13 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
     }
     const paras = has("chunked-text") || has("task-chunks") ? chunkText(lit(p), maxWords) : [lit(p)];
     const blocks: Block[] = [];
-    if (has("chunked-text") && paras.length > 1) {
-      blocks.push({ type: "keyIdea", text: boldFirst(paras[0].split(/(?<=\.)\s/)[0], vocab) });
+    const idea = keyIdeaOf(p);
+    if (has("chunked-text") && paras.length > 1 && idea) {
+      blocks.push({ type: "keyIdea", text: boldFirst(shortenSentence(lit(idea), maxWords)[0], vocab) });
     }
     paras.forEach((t) => blocks.push({ type: "text", text: has("chunked-text") || has("vocab-preview") ? boldFirst(t, vocab) : t, icon: undefined }));
     return {
-      heading: parsed.passages.length > 1 ? `Read part ${i + 1}` : "Read",
+      heading: parsed.passages.length > 1 ? `Read ${i + 1} of ${parsed.passages.length}` : "Read",
       minutes: has("task-chunks") ? readMinutes(p) : undefined,
       blocks,
     };
@@ -379,12 +457,13 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
   }
 
   // ---------- Directions
-  const directionBlocks: Block[] = parsed.directions.flatMap((d) =>
+  const toDirections = (list: string[]): Block[] => list.flatMap((d) =>
     (has("written-directions") ? splitSentences(lit(d)).flatMap((s) => shortenSentence(s, 14, true)) : [lit(d)]).map((t) => {
       const alt = has("quiet-alternatives") ? SPOKEN_ALT.find(([re]) => re.test(t))?.[1] : undefined;
       return { type: "direction" as const, text: emph(t) + (alt ? ` ${alt}` : ""), icon: has("visual-cues") ? ("read" as CueIcon) : undefined };
     }),
   );
+  const directionBlocks = toDirections(parsed.directions);
   if (has("written-directions")) {
     changes.push({ title: "Every direction in writing, one per line", detail: "Multi-step instructions were split into numbered single steps the student can reread anytime.", barrier: barrierFor(["apd", "adhd"], "Multi-step directions"), need: "apd", evidence: "asha-portal" });
   }
@@ -392,12 +471,14 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
   // ---------- Questions
   const questionBlock = (q: ParsedQuestion): Block => {
     const supports: Block["supports"] = {};
+    // "2. Explain:" only introduces 2a and 2b, so it needs no help of its own.
+    if (q.stem) return { type: "question", number: q.label, text: emph(lit(q.text)), icon: undefined };
     if (has("reduced-writing") && !q.choices.length) {
       const st = starterFor(q);
       if (st.length) supports.starters = st;
       const bank = vocab.filter((v) => readingWords.toLowerCase().includes(v.toLowerCase()));
-      if (bank.length && !isMath(q)) supports.wordBank = bank;
-      if (!isMath(q)) supports.responseOptions = ["Write it", "Type it", "Say it and record it"];
+      if (bank.length && !isMath(q) && !isTrueFalse(q)) supports.wordBank = bank;
+      if (!isMath(q) && !isTrueFalse(q) && !blanksIn(q)) supports.responseOptions = ["Write it", "Type it", "Say it and record it"];
     }
     if (has("explicit-expectations") || has("task-chunks")) supports.length = lengthFor(q);
     if (has("quiet-alternatives")) {
@@ -409,7 +490,7 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
       if (steps) supports.steps = steps;
     }
     if (isMath(q) && (has("task-chunks") || has("open-ended-scaffold") || has("chunked-text"))) {
-      supports.steps = ["Underline the numbers you need.", "Decide which operation to use and why.", isBareMath(q) ? "Solve one step at a time, then write the answer." : "Solve, then write the answer with units."];
+      supports.steps = isBareMath(q) ? sumSteps(q) : ["Underline the numbers you need.", "Decide which operation to use and why.", "Solve, then write the answer with units."];
     }
     return {
       type: "question",
@@ -423,21 +504,41 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
   };
 
   const questionSections: Section[] = [];
-  if (has("task-chunks") && parsed.questions.length > 2) {
-    for (let i = 0; i < parsed.questions.length; i += 2) {
-      const group = parsed.questions.slice(i, i + 2);
+  const split = has("task-chunks") && parsed.questions.length > 2;
+  // Each part of the worksheet keeps its own heading and directions above its questions.
+  const inPart = (n: number | undefined) => parsed.questions.filter((q) => q.part === n);
+  const groups: { heading?: string; directions: string[]; questions: ParsedQuestion[] }[] = [
+    { directions: [], questions: inPart(undefined).filter((q) => /\d/.test(q.label)) },
+    ...parsed.parts.map((p, i) => ({ ...p, questions: inPart(i) })),
+    { directions: [], questions: inPart(undefined).filter((q) => !/\d/.test(q.label)) },
+  ].filter((g) => g.questions.length || g.directions.length);
+  const bonus = (list: ParsedQuestion[]) => list.length > 0 && list.every((q) => !/\d/.test(q.label));
+  groups.forEach((g, gi) => {
+    const directions = toDirections(g.directions);
+    const name = g.heading ?? (bonus(g.questions) ? "Bonus" : undefined);
+    if (!split || !g.questions.length) {
+      questionSections.push({ heading: name ?? "Questions", blocks: [...directions, ...g.questions.map(questionBlock)] });
+      return;
+    }
+    for (let i = 0; i < g.questions.length; ) {
+      // Two at a time, not counting a line that only introduces the next ones.
+      let end = i;
+      for (let n = 0; end < g.questions.length && n < 2; end++) if (!g.questions[end].stem) n++;
+      const group = g.questions.slice(i, end);
+      const labels = group.filter((q) => !q.stem).map((q) => q.label);
+      const which = `question${labels.length > 1 ? "s" : ""} ${labels.join(" & ")}`;
       questionSections.push({
-        heading: `Answer question${group.length > 1 ? "s" : ""} ${group.map((q) => q.label).join(" & ")}`,
+        heading: bonus(group) ? "Bonus" : g.heading ? `${g.heading}, ${which}` : `Answer ${which}`,
         minutes: group.reduce((m, q) => m + questionMinutes(q), 0),
-        blocks: group.map(questionBlock),
+        blocks: [...(i === 0 ? directions : []), ...group.map(questionBlock)],
       });
-      if (has("movement-breaks") && i + 2 < parsed.questions.length && i % 4 === 2) {
+      i = end;
+      const chunks = questionSections.filter((s) => s.heading !== "Brain break").length;
+      if (has("movement-breaks") && (i < g.questions.length || gi < groups.length - 1) && chunks % 2 === 0) {
         questionSections.push({ heading: "Brain break", minutes: 2, blocks: [{ type: "break", minutes: 2, icon: "move", text: "Stand up, stretch, and get a drink of water. Then come back to the next step." }] });
       }
     }
-  } else if (parsed.questions.length) {
-    questionSections.push({ heading: "Questions", blocks: parsed.questions.map(questionBlock) });
-  }
+  });
   if (has("task-chunks")) {
     changes.push({ title: "Split the work into timed chunks", detail: "Each section is one short task with an estimated time, so the end is always in sight.", barrier: barrierFor(["adhd"], "One long block of work"), need: "adhd", evidence: "segmenting" });
   }
@@ -447,7 +548,7 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
 
   // ---------- Break between reading and questions
   const breakSection: Section | null =
-    has("movement-breaks") && totalMinutes >= 10 && !questionSections.some((s) => s.heading === "Brain break")
+    has("movement-breaks") && parsed.passages.length > 0 && totalMinutes >= 10 && !questionSections.some((s) => s.heading === "Brain break")
       ? { heading: "Brain break", minutes: 2, blocks: [{ type: "break", minutes: 2, icon: "move", text: "Stand up, stretch, and get a drink of water. Then come back to the next step." }] }
       : null;
   if (has("movement-breaks") && breakSection) {
@@ -484,17 +585,18 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
   }
 
   // ---------- Finish
-  const checklistItems = parsed.questions.map((q) => `Question ${q.label} answered`);
+  const checklistItems = toAnswer.map((q) => `${questionName(q.label)} answered`);
   const selfCheck = [
-    `I answered all ${parsed.questions.length} question${parsed.questions.length === 1 ? "" : "s"}.`,
-    parsed.questions.some(isMath) ? "Every math answer has units and shows my work." : "Each answer uses words from the reading.",
-    parsed.questions.some((q) => /\band\b/i.test(q.text)) ? "I answered every part of questions that ask two things." : "My answers make sense when I read them again.",
+    qCount === 1 ? "I answered the question." : `I answered all ${qCount} questions.`,
+    parsed.questions.some(isMath) ? (parsed.questions.every(isBareMath) ? "I checked each answer a second time." : "Every math answer has units and shows my work.") : parsed.passages.length ? "Each answer uses words from the reading." : "I can read every answer easily.",
+    toAnswer.some((q) => /\?.*\band\b|\band (?:what|why|how|who|where|when|explain|describe|give)\b/i.test(q.text)) ? "I answered every part of questions that ask two things." : "My answers make sense when I read them again.",
   ];
 
+  const idea = parsed.passages.map(keyIdeaOf).find(Boolean);
   if (has("predictable-structure")) {
     sections.push({
       heading: "What this is about",
-      blocks: [{ type: "text", text: topic ? `This assignment is about ${topic}.` : `You will ${parsed.passages.length ? "read a short text and " : ""}answer ${qCount} question${qCount === 1 ? "" : "s"}.` }, ...(parsed.passages.length ? [{ type: "keyIdea" as const, text: boldFirst(splitSentences(parsed.passages[0])[0] ?? "", vocab) }] : [])],
+      blocks: [{ type: "text", text: topic ? `This assignment is about ${topic}.` : `You will ${parsed.passages.length ? "read a short text and " : ""}${answerAll}.` }, ...(idea ? [{ type: "keyIdea" as const, text: boldFirst(idea, vocab) }] : [])],
     });
     sections.push({
       heading: "What to do",
@@ -503,7 +605,7 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
         ...directionBlocks,
       ],
     });
-    const work: Block[] = [...vocabBlocks, ...readingSections.flatMap((s) => s.blocks), ...(notesBlock ? [notesBlock] : []), ...(exampleBlock ? [exampleBlock] : []), ...questionSections.flatMap((s) => s.blocks)];
+    const work: Block[] = [...vocabBlocks, ...readingSections.flatMap((s) => s.blocks), ...(notesBlock ? [notesBlock] : []), ...(exampleBlock ? [exampleBlock] : []), ...questionSections.flatMap((s) => [...(parsed.parts.some((p) => s.heading.startsWith(p.heading)) || s.heading === "Bonus" ? [{ type: "text" as const, text: `**${s.heading}**` }] : []), ...s.blocks])];
     sections.push({ heading: "The work", blocks: work });
     sections.push({
       heading: "When you finish",
@@ -538,18 +640,18 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
   if (has("quiet-alternatives") && /discuss|partner|talk|video|listen/i.test(source)) teacherNotes.push("A listening-based task is in this assignment — the written option reaches the same objective.");
   if (has("sensory-notes")) teacherNotes.push("Give a 2-minute warning before switching activities, and offer a quieter workspace if the room gets loud. Check with the student which supports they prefer.");
   if (has("movement-breaks")) teacherNotes.push("Breaks are short and structured; a visual timer helps the student return on time.");
-  if (profile.expectations === "modify") teacherNotes.push("Modified expectations were requested, but offline mode keeps all questions required. Mark optional items yourself, or use the AI engine.");
+  if (profile.expectations === "modify") teacherNotes.push("Modified expectations were requested, but without AI every question stays required. Mark the optional ones yourself.");
 
   return {
     title: parsed.title ?? "Your assignment",
-    studentIntro: `${topic ? `This assignment is about ${topic}. ` : ""}${parsed.passages.length ? "You will read a short text and " : "You will "}answer ${qCount} question${qCount === 1 ? "" : "s"}.`,
+    studentIntro: `${topic ? `This assignment is about ${topic}. ` : ""}${parsed.passages.length ? "You will read a short text and " : "You will "}${answerAll}.`,
     estimatedMinutes: has("task-chunks") || has("explicit-expectations") ? totalMinutes : undefined,
     sections,
     changes: dedupeChanges(changes),
     teacherNotes,
     barriers,
     preserved: {
-      objectives: parsed.questions.slice(0, 4).map((q) => `Question ${q.label}: ${q.text.length > 90 ? q.text.slice(0, 87) + "…" : q.text}`),
+      objectives: toAnswer.slice(0, 4).map((q) => `Question ${q.label}: ${q.text.length > 90 ? q.text.slice(0, 87) + "…" : q.text}`),
       vocabulary: vocab,
     },
     languageReplacements: swaps.length ? swaps : undefined,

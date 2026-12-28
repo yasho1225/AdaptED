@@ -481,11 +481,11 @@
     transition: background-color var(--t-hover) ease, border-color var(--t-hover) ease, color var(--t-hover) ease;
   }
   @media (hover: hover) and (pointer: fine) {
-    .tab:hover:not([aria-selected="true"]) {
+    .tab:hover:not([aria-selected="true"], [aria-pressed="true"]) {
       color: var(--ink);
     }
   }
-  .tab[aria-selected="true"] {
+  .tab:is([aria-selected="true"], [aria-pressed="true"]) {
     background-color: color-mix(in srgb, var(--paper-2) 82%, var(--ink));
     border-color: var(--rule-strong);
     color: var(--ink);
@@ -536,6 +536,13 @@
     --card: min(80vw, 54svh);
     --top: 11.25rem;
     --from-y: calc(24rem - var(--top));
+  }
+}
+@media (min-width: 1600px) and (min-height: 900px) {
+  /* A big screen gets a bigger sheet, not more empty ground around it. */
+  .opening {
+    --card: clamp(34rem, 62svh, 46rem);
+    --from-x: min(20vw, 27rem);
   }
 }
 .opening-stage {
@@ -617,8 +624,18 @@
   padding: 4rem 1rem 1.25rem;
   align-content: flex-end;
   text-align: center;
-  background: linear-gradient(to top, var(--canvas) 45%, transparent);
-  opacity: var(--deal);
+}
+/* The ground comes in first and the words after it, so they never lie over the worksheet's own text. */
+.opening-readout::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to top, var(--canvas) calc(100% - 4rem), transparent);
+  opacity: min(var(--deal) * 2.5, 1);
+}
+.opening-readout > * {
+  opacity: calc((var(--deal) - 0.55) * 2.5);
 }
 .hand {
   position: absolute;
@@ -700,46 +717,65 @@
     translate: none;
   }
 }
-/* Calm mode: no pinning and no opening. The headline, then the finished hand. */
-[data-calm="true"] .opening {
+/* Calm mode, and screens too short to hold the whole scene (a phone on its side): no pinning. The headline, then the finished hand. */
+[data-flat="true"] .opening {
   --swap: 1;
   --marked: 1;
   --deal: 1;
   height: auto;
 }
-[data-calm="true"] .opening-stage {
+[data-flat="true"] .opening-stage {
   position: relative;
   height: auto;
   margin-top: 0;
   padding-top: 3.5rem;
   text-align: center;
 }
-[data-calm="true"] :is(.opening-intro, .opening-tabs, .hand) {
+[data-flat="true"] :is(.opening-intro, .opening-tabs, .hand) {
   position: relative;
   inset: auto;
   width: auto;
 }
-[data-calm="true"] .opening-intro {
+[data-flat="true"] .opening-intro {
   margin: 0 auto 2.5rem;
   translate: none;
   padding-inline: 1rem;
 }
-[data-calm="true"] .opening-intro p {
+[data-flat="true"] .opening-intro p {
   margin-inline: auto;
 }
-[data-calm="true"] :is(.opening-paper, .opening-count) {
+[data-flat="true"] :is(.opening-paper, .opening-count) {
   display: none;
 }
-[data-calm="true"] .hand {
+[data-flat="true"] .hand {
   height: calc(var(--card) * 1.35 + 5rem);
   margin-top: 1.5rem;
   text-align: left;
 }
-[data-calm="true"] .hand-sheet {
+[data-flat="true"] .hand-sheet {
   top: 0;
 }
-[data-calm="true"] .opening :is(.opening-tabs, .hand, .opening-readout) {
+[data-flat="true"] .opening :is(.opening-tabs, .hand, .opening-readout) {
   pointer-events: auto;
+}
+
+/* A phone on its side: the headline on one line, so the button is on the first screen too. */
+@media (max-height: 540px) {
+  .opening {
+    --card: min(70vw, 24rem);
+  }
+  [data-flat="true"] .opening-stage {
+    padding-top: 1.25rem;
+  }
+  .opening-intro h1 {
+    font-size: 2.25rem;
+  }
+  .opening-intro h1 span {
+    display: inline;
+  }
+  .opening-intro :is(p, a) {
+    margin-top: 0.9rem;
+  }
 }
 
 /* The last screen: the worksheet from the first one, halfway open. */
@@ -814,6 +850,24 @@
 .need-adhd { --need: var(--adhd); --need-soft: var(--adhd-soft); }
 .need-apd { --need: var(--apd); --need-soft: var(--apd-soft); }
 .need-autism { --need: var(--autism); --need-soft: var(--autism-soft); }
+
+/* Windows high contrast drops background colours, so what is picked gets an outline of its own. */
+@media (forced-colors: active) {
+  [role="tab"][aria-selected="true"],
+  .tab:is([aria-selected="true"], [aria-pressed="true"]),
+  .option[aria-pressed="true"],
+  .chip[aria-pressed="true"] {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+  .swatch {
+    forced-color-adjust: none;
+  }
+  input:checked + .swatch {
+    outline: 3px solid Highlight;
+    outline-offset: 3px;
+  }
+}
 
 /* Print: only the student document */
 @media print {

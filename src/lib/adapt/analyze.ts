@@ -10,16 +10,41 @@ export interface ParsedQuestion {
   label: string;
   text: string;
   choices: string[];
+  /** Only introduces the lettered questions after it ("3." before "3a" and "3b"), so it has no answer of its own. */
+  stem?: boolean;
+  /** Place in `parts` of the part it stands in. */
+  part?: number;
+}
+
+/** A headed part of the worksheet: "Part A: Vocabulary", or just "Vocabulary" above some questions. */
+export interface ParsedPart {
+  heading: string;
+  /** "A" for "Part A" or "Part 1"; nothing for a plain heading. */
+  letter?: string;
+  directions: string[];
 }
 
 export interface ParsedAssignment {
   title: string | null;
   passages: string[];
+  /** Directions for the whole worksheet; those of one part stand in `parts`. */
   directions: string[];
+  parts: ParsedPart[];
   questions: ParsedQuestion[];
 }
 
-const QUESTION_LINE = /^\s*(?:Q(?:uestion)?\s*|#\s*)?(\d{1,2})\s*[.):](?:\s+|(?=[A-Za-z]))(.+)$/i;
+/** "1. …", "2) …", "Q3 …", "Question 4: …", "#5 …". Without a dot, only a Q or # makes a number a label. */
+const QUESTION_LINE = /^\s*(?:(?:(?:Q(?:uestion)?|Problem|Exercise)\.?\s*#?|#)\s*(\d{1,2})(?:\s*[.):\-–—]+\s*|\s+)|\(?(\d{1,2})\s*[.):](?:\s+|(?=[A-Za-z_])))(.*\S)\s*$/i;
+/** The label alone on its line, with the question under it. */
+const LONE_LABEL = /^\s*(?:(?:Q(?:uestion)?|Problem|Exercise)\.?\s*#?\s*\d{1,2}\s*[.):]?|\d{1,2}\s*[.)])\s*$/i;
+/** "BONUS: …", "Extra credit - …", "Challenge question: …" */
+const BONUS_LINE = /^\s*(bonus|extra credit|challenge|extension)(?:\s+(?:question|problem|task))?\s*(?:\([^)]*\)\s*)?[:.\-–—]\s*(.+)$/i;
+/** "Part A: Vocabulary", "Section 2" */
+const PART_LINE = /^\s*(?:part|section)\s+([A-H]|\d|I{1,3}|IV|V)\b\s*[:.\-–—]*\s*(.*)$/i;
+/** A line after a finished question that gives the class something else to do, rather than carrying the question on. */
+const NEW_TASK = /^(read|do|due|finish|study|bring|turn in|hand in|remember|don'?t forget|homework|extra credit|bonus|note|reminder)\b/i;
+/** Room to write a word or number inside a sentence. */
+export const BLANK = /_{2,}|\.{5,}|…{2,}/g;
 /** "Directions:", "Instructions:" and the like, in front of what to do. */
 const DIRECTION_PREFIX = /^(?:directions?|instructions?|task|to do)\s*[:\-–—]\s*/i;
 /** Lines that only hold room to write: "________", "......". */
@@ -37,16 +62,36 @@ export function normalize(text: string): string {
   return text.replace(/\r\n?/g, "\n").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\t/g, " ");
 }
 
+/** Dots that don't end a sentence: "Dr. Smith", "vs. Brown", "John F. Kennedy". */
+const ABBREVIATION = /\b(Dr|Mr|Mrs|Ms|Mx|Prof|St|Mt|vs|e\.g|i\.e|U\.S|Jr|Sr|Gen|Col|Capt|Lt|Sgt|Sen|Rep|Gov|Pres|Fig|pp?|No(?=\. \d)|Vol|approx)\.(?=\s)/g;
+const INITIAL = /(?<=\b[A-Z][a-z]+ )([A-Z])\.(?= (?!The|This|That|These|It|He|She|They|We|You|In|An?\b)[A-Z][a-z])/g;
+
 export function splitSentences(text: string): string[] {
   return text
     .replace(/\s+/g, " ")
-    .split(/(?<=[.!?])\s+(?=[A-Z0-9"(])/)
-    .map((s) => s.trim())
+    .replace(ABBREVIATION, "$1\u2024")
+    .replace(INITIAL, "$1\u2024")
+    .split(/(?<=[.!?])\s+(?=[A-Z0-9"(¿¡])/)
+    .map((s) => s.replace(/\u2024/g, ".").trim())
     .filter(Boolean);
 }
 
 export function words(text: string): string[] {
   return text.match(/[A-Za-zÀ-ÿ'’-]+|\d+(?:[.,]\d+)?/g) ?? [];
+}
+
+const ENGLISH = new Set("the a an of to and in is are was were what why how which who where when for on with that this do does did your you it as by from or read write answer each".split(" "));
+const FOREIGN = new Set("el la los las de del que y en un una es son por para con qué cómo cuál dónde lee responde le les des et est sont pour dans quel quelle pourquoi der die das und ist ein eine nicht wie warum il di che".split(" "));
+
+/** False when the worksheet is clearly written in another language. Short or number-only text counts as English. */
+export function looksEnglish(text: string): boolean {
+  const all = words(text.toLowerCase()).filter((w) => /[a-zà-ÿ]/.test(w));
+  const letters = (text.match(/\p{L}/gu) ?? []).length;
+  if (letters > 40 && (text.match(/[A-Za-zÀ-ÿ]/g) ?? []).length < letters / 2) return false;
+  if (all.length < 8) return true;
+  const english = all.filter((w) => ENGLISH.has(w)).length;
+  const foreign = all.filter((w) => FOREIGN.has(w)).length;
+  return foreign <= english || foreign / all.length < 0.12;
 }
 
 /** Heuristic English syllable counter (good enough for readability estimates). */
@@ -143,11 +188,38 @@ export function computeMetrics(text: string): TextMetrics {
 }
 
 function looksLikeChoices(lines: string[], parent: string): boolean {
-  if (lines.length < 2 || lines.length > 6) return false;
-  const short = lines.every((l) => words(l).length <= 14);
-  const capital = lines.every((l) => /^\s*\(?[A-E][.)]/.test(l));
-  return short && (capital || /\?\s*$/.test(parent) || /choose|select|circle|which/i.test(parent));
+  if (lines.length < 2 || lines.length > 8) return false;
+  if (!lines.every((l) => words(l).length <= 14)) return false;
+  if (/choose|select|circle|which|pick/i.test(parent)) return true;
+  // "a) Define … b) Why …?" are questions of their own.
+  const bare = lines.map((l) => l.replace(/^\s*\(?[A-Ha-h][.)]\s*/, ""));
+  if (bare.some((l) => /\?\s*$/.test(l) || (IMPERATIVE.test(l) && TASK.test(l)))) return false;
+  const capital = lines.every((l) => /^\s*\(?[A-H][.)]/.test(l));
+  return capital || /\?\s*$/.test(parent) || new RegExp(BLANK.source).test(parent) || !IMPERATIVE.test(parent);
 }
+
+/** "2. The capital is: a) Paris b) Rome c) Bern" on one line: puts each choice on its own line. */
+function splitInlineChoices(line: string): string[] {
+  const at: number[] = [];
+  let first = "";
+  for (const m of line.matchAll(/(?:^|(?<=\s))\(?([A-Ha-h])([.)])\s*(?=\S)/g)) {
+    const code = m[1].charCodeAt(0);
+    if (!at.length) {
+      if (!/a/i.test(m[1])) continue;
+      first = m[1] + m[2];
+    } else if (code !== first.charCodeAt(0) + at.length || m[2] !== first[1]) continue;
+    at.push(m.index);
+  }
+  // "A. Smith and B. Jones" also has an A. and a B., so dots need three in a row.
+  if (at.length < (first[1] === "." ? 3 : 2)) return [line];
+  return [0, ...at.filter((i) => i > 0)].map((c, i, cuts) => line.slice(c, cuts[i + 1]).trim()).filter(Boolean);
+}
+
+/**
+ * Takes the "Name: ____ Date: ____" fields off a line, which leaves the title when they share one.
+ * Only fields with room to write count, or a line that is nothing but fields.
+ */
+const FIELD = /(?:student\s*)?\b(?:name|date|class|period|teacher|hour|block|score|grade)\s*[:#：]?\s*(?:_{2,}|\.{5,})(?:\s*\/\s*[_\d]+)*/gi;
 
 /**
  * Pasted text often loses its line breaks: "…into clouds. 1. What makes water evaporate? 2. Where…".
@@ -156,7 +228,7 @@ function looksLikeChoices(lines: string[], parent: string): boolean {
 function splitInlineQuestions(line: string): string[] {
   const at: number[] = [];
   let want = 1;
-  for (const m of line.matchAll(/(?:^|(?<=[.?!:)_]\s{1,3}))(\d{1,2})[.)]\s*(?=[A-Z"“])/g)) {
+  for (const m of line.matchAll(/(?:^|(?<=[.?!:)_]\s{1,3}))(\d{1,2})[.)]\s*(?=[A-Z"“_¿¡])/g)) {
     if (at.length === 0) want = Number(m[1]);
     if (Number(m[1]) !== want) continue;
     at.push(m.index);
@@ -170,42 +242,85 @@ function splitInlineQuestions(line: string): string[] {
 /** Split an assignment into title, passages, directions and an ordered question inventory. */
 export function parseAssignment(raw: string): ParsedAssignment {
   const text = normalize(raw).trim();
-  const lines = text.split("\n").flatMap(splitInlineQuestions);
+  const lines = text
+    .split("\n")
+    // A label with nothing after it belongs to the line below.
+    .reduce<string[]>((out, l) => {
+      const prev = out[out.length - 1];
+      if (prev !== undefined && LONE_LABEL.test(prev)) {
+        if (l.trim()) out[out.length - 1] = `${prev.trim()} ${l.trim()}`;
+      } else out.push(l);
+      return out;
+    }, [])
+    .flatMap(splitInlineQuestions)
+    .flatMap(splitInlineChoices);
   const questions: ParsedQuestion[] = [];
   const passages: string[] = [];
   const directions: string[] = [];
+  const parts: ParsedPart[] = [];
+  /** A short line that may head the questions, or the reading, that comes next. */
+  let heading: string | null = null;
   let title: string | null = null;
   let paragraph: string[] = [];
 
+  const openPart = () => {
+    if (!heading) return;
+    parts.push({ heading, directions: [] });
+    heading = null;
+  };
+  const ask = (q: ParsedQuestion) => {
+    openPart();
+    questions.push(parts.length && q.label !== "Bonus" ? { ...q, part: parts.length - 1 } : q);
+  };
+
   const flushParagraph = () => {
+    // "The Nile" on the line right above "The Nile is the longest river…" is a heading, not the start of the sentence.
+    const [head, body] = paragraph;
+    if (body && words(head).length <= 6 && !/[.?!:;,"–—-]$/.test(head) && /^[A-Z]/.test(head) && /^[A-Z]/.test(body) && words(body).length >= 8) paragraph[0] = `${head}:`;
     const whole = paragraph.join(" ").trim();
     paragraph = [];
     const labelled = DIRECTION_PREFIX.test(whole);
-    const p = whole.replace(DIRECTION_PREFIX, "");
+    let p = whole.replace(DIRECTION_PREFIX, "");
     if (!p) return;
+    const headed = heading && !(labelled || IMPERATIVE.test(p));
+    if (headed) {
+      p = `${heading}: ${p}`;
+      heading = null;
+    }
+    const toDirections = (d: string) => (parts.length && !heading ? parts[parts.length - 1].directions : directions).push(d);
     if (labelled && words(p).length <= 80) {
-      directions.push(p);
+      openPart();
+      toDirections(p);
       return;
     }
+    // "Vocabulary" on a line of its own, after the title.
+    if (!headed && title !== null && words(p).length <= 6 && words(p).length > 0 && !/[.?!:;,"]$/.test(p) && !IMPERATIVE.test(p) && /^[A-Z\d]/.test(p)) {
+      if (heading) passages.push(heading);
+      heading = p;
+      return;
+    }
+    if (IMPERATIVE.test(p) && words(p).length <= 40) openPart();
     const sentences = splitSentences(p);
     const firstSentence = sentences[0] ?? p;
     if (/^["“]/.test(p)) {
       passages.push(p);
     } else if (words(p).length <= 40 && IMPERATIVE.test(firstSentence) && !/[^.]{200,}/.test(p)) {
-      directions.push(p);
+      toDirections(p);
     } else if (words(p).length <= 80 && sentences.some((s) => IMPERATIVE.test(s))) {
       // A short intro mixing context and instructions: separate the two.
       const context = sentences.filter((s) => !IMPERATIVE.test(s));
       const instr = sentences.filter((s) => IMPERATIVE.test(s));
       if (context.length) passages.push(context.join(" "));
-      if (instr.length) directions.push(instr.join(" "));
+      if (instr.length) toDirections(instr.join(" "));
     } else {
       passages.push(p);
     }
   };
 
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
+    let line = lines[i].trim();
+    if (FIELD.test(line)) line = line.replace(FIELD, " ").replace(/^[\s|,;/_-]+|[\s|,;/_-]+$/g, "").trim();
+    FIELD.lastIndex = 0;
     if (!line || ANSWER_LINE.test(line)) {
       flushParagraph();
       continue;
@@ -233,11 +348,29 @@ export function parseAssignment(raw: string): ParsedAssignment {
       }
     }
 
-    const q = line.match(QUESTION_LINE);
-    if (q) {
+    const partLine = line.match(PART_LINE);
+    if (partLine && words(line).length <= 40) {
       flushParagraph();
-      const label = q[1];
-      let qText = q[2].trim();
+      if (heading) passages.push(heading);
+      heading = null;
+      const n = Number(partLine[1]) || ["I", "II", "III", "IV", "V"].indexOf(partLine[1].toUpperCase()) + 1;
+      // "Part B. Answer each question." names the part and says what to do in it.
+      const rest = partLine[2].trim();
+      const says = IMPERATIVE.test(rest) || words(rest).length > 8;
+      parts.push({
+        heading: says || !rest ? line.slice(0, line.length - partLine[2].length).replace(/[\s:.\-–—]+$/, "") : line,
+        letter: n ? String.fromCharCode(64 + n) : partLine[1].toUpperCase(),
+        directions: says ? [rest] : [],
+      });
+      continue;
+    }
+
+    const q = line.match(QUESTION_LINE);
+    const bonus = q ? null : line.match(BONUS_LINE);
+    if (q || bonus) {
+      flushParagraph();
+      const label = q ? (q[1] ?? q[2]) : "Bonus";
+      let qText = (q ? q[3] : bonus![2]).trim();
       // gather continuation lines + sub-items
       const subs: string[] = [];
       let j = i + 1;
@@ -252,24 +385,24 @@ export function parseAssignment(raw: string): ParsedAssignment {
           }
           break;
         }
-        if (QUESTION_LINE.test(next)) break;
+        if (QUESTION_LINE.test(next) || BONUS_LINE.test(next) || PART_LINE.test(next) || DIRECTION_PREFIX.test(next)) break;
         if (SUB_LINE.test(next) || CHOICE_LINE.test(next)) subs.push(next);
-        else if (subs.length === 0) qText += " " + next;
+        else if (subs.length === 0 && !(NEW_TASK.test(next) && !/[,:;]$/.test(qText))) qText += " " + next;
         else break;
         j++;
       }
       i = j - 1;
 
       if (subs.length && looksLikeChoices(subs, qText)) {
-        questions.push({ label, text: qText, choices: subs.map((s) => s.replace(/^\s*/, "")) });
+        ask({ label, text: qText, choices: subs });
       } else if (subs.length) {
-        questions.push({ label, text: qText, choices: [] });
+        ask({ label, text: qText, choices: [], stem: true });
         subs.forEach((s) => {
           const m = s.match(SUB_LINE)!;
-          questions.push({ label: `${label}${m[1].toLowerCase()}`, text: m[2].trim(), choices: [] });
+          ask({ label: `${label}${m[1].toLowerCase()}`, text: m[2].trim(), choices: [] });
         });
       } else {
-        questions.push({ label, text: qText, choices: [] });
+        ask({ label, text: qText, choices: [] });
       }
       continue;
     }
@@ -279,13 +412,14 @@ export function parseAssignment(raw: string): ParsedAssignment {
     const bare = line.replace(BULLET, "");
     if ((/\?\s*$/.test(bare) && words(bare).length >= 4 && (bulleted || paragraph.length === 0)) || (bulleted && IMPERATIVE.test(bare) && TASK.test(bare))) {
       flushParagraph();
-      questions.push({ label: `${questions.length + 1}`, text: bare, choices: [] });
+      ask({ label: `${questions.length + 1}`, text: bare, choices: [] });
       continue;
     }
 
     paragraph.push(line);
   }
   flushParagraph();
+  if (heading) passages.push(heading);
 
   // An essay prompt or a single task, with nothing numbered: the task itself is the question.
   if (!questions.length) {
@@ -297,25 +431,42 @@ export function parseAssignment(raw: string): ParsedAssignment {
   }
 
   // Worksheets with parts often start again at 1; every question still needs a label of its own.
-  const used = new Set<string>();
-  let part = 0;
+  const letters = questions.map((q) => (q.part === undefined ? undefined : parts[q.part].letter));
+  const twice = new Set(questions.map((q) => q.label)).size < questions.length;
+  if (twice) {
+    let run = 0;
+    let last = 0;
+    questions.forEach((q, i) => {
+      if (q.label === "Bonus") return;
+      const n = parseInt(q.label);
+      if (n < last || (n === last && !/[a-h]$/.test(q.label))) run++;
+      if (n) last = n;
+      if (letters[i]) q.label = `${letters[i]}${q.label}`;
+      else if (run) q.label = `${String.fromCharCode(65 + run)}${q.label}`;
+    });
+  }
+  const used = new Map<string, number>();
   for (const q of questions) {
-    if (used.has(q.label) && /^\d+$/.test(q.label)) {
-      if (part === 0 || used.has(`${String.fromCharCode(65 + part)}${q.label}`)) part++;
-      q.label = `${String.fromCharCode(65 + part)}${q.label}`;
-    }
-    used.add(q.label);
-    q.text = q.text.replace(/\s*[_.…]{4,}\s*$/, "").trim();
+    const n = (used.get(q.label) ?? 0) + 1;
+    used.set(q.label, n);
+    if (n > 1) q.label = `${q.label} ${n}`;
+    // Room to write after a finished question isn't part of it; a blank that ends a sentence is.
+    const bare = q.text.replace(/\s*[_.…]{4,}\s*$/, "").trim();
+    if (/[?!.=:)]$/.test(bare) || IMPERATIVE.test(bare)) q.text = bare;
   }
 
-  // A trailing "After reading, complete the following:" style line is a direction.
-  return { title, passages, directions, questions };
+  return { title, passages, directions, parts, questions };
+}
+
+/** The questions a student writes an answer to, which is the number a teacher would count. */
+export function answerable(p: ParsedAssignment): ParsedQuestion[] {
+  return p.questions.filter((q) => !q.stem);
 }
 
 /** The original's reading load (passages, directions, question stems) — comparable with readingText() of an adaptation. */
 export function originalReadingText(raw: string): string {
   const p = parseAssignment(raw);
-  return [...p.directions, ...p.passages, ...p.questions.map((q) => q.text)].join("\n");
+  return [...p.directions, ...p.parts.flatMap((x) => x.directions), ...p.passages, ...p.questions.map((q) => q.text)].join("\n");
 }
 
 /* ------------------------------------------------------------------ */

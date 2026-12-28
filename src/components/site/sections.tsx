@@ -7,7 +7,7 @@ import { frameUrl } from "./opening-frames";
 /** Why it matters, said once, with the source. */
 export function Stuck() {
   return (
-    <section aria-label="Why it matters" className="py-28 sm:py-44">
+    <section aria-label="Why it matters" className="py-20 sm:py-32">
       <div className="container-page">
         <p className="t-big max-w-[19ch]">
           7.5 million U.S. students get special education services. <span className="text-ink-3">AdaptED starts with the worksheet you already have.</span>

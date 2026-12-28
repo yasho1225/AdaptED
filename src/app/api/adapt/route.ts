@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
+import { MAX_SOURCE } from "@/lib/adapt/limits";
 import { sanitizeProfile } from "@/lib/adapt/profile";
 import { adaptAssignment } from "@/lib/adapt/service";
 import { rateLimited } from "@/lib/rate-limit";
 
 export const maxDuration = 60;
-
-const MAX_CHARS = 12_000;
 
 export async function POST(request: Request) {
   if (rateLimited(request)) {
@@ -23,8 +22,8 @@ export async function POST(request: Request) {
   if (typeof source !== "string" || !source.trim()) {
     return NextResponse.json({ error: "Please add an assignment first." }, { status: 400 });
   }
-  if (source.length > MAX_CHARS) {
-    return NextResponse.json({ error: `That assignment is too long (the limit is ${MAX_CHARS.toLocaleString()} characters). Try one part at a time.` }, { status: 413 });
+  if (source.trim().length > MAX_SOURCE) {
+    return NextResponse.json({ error: `That assignment is too long (the limit is ${MAX_SOURCE.toLocaleString()} characters). Try one part at a time.` }, { status: 413 });
   }
   const profile = sanitizeProfile(rawProfile);
   if (!profile) {

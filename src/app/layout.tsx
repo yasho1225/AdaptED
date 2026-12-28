@@ -19,8 +19,8 @@ export const viewport: Viewport = {
   themeColor: "#0f1012",
 };
 
-/** Applies saved calm mode before paint (no flash, no motion surprise). */
-const bootScript = `(function(){try{var d=document.documentElement;var c=localStorage.getItem('adapted-calm');if(c===null){c=matchMedia('(prefers-reduced-motion: reduce)').matches?'true':'false'}d.dataset.calm=c}catch(e){}})();`;
+/** Applies saved calm mode, and the unpinned opening on short screens, before paint (no flash, no motion surprise). */
+const bootScript = `(function(){try{var d=document.documentElement;var c=localStorage.getItem('adapted-calm');if(c===null){c=matchMedia('(prefers-reduced-motion: reduce)').matches?'true':'false'}d.dataset.calm=c;d.dataset.flat=String(c==='true'||matchMedia('(max-height: 540px)').matches)}catch(e){}})();`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

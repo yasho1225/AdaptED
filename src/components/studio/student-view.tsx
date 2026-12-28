@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, Minus, Pause, Plus, Square, Volume2 } from "lucide-react";
 import { AdaptedDocument, DEFAULT_PREFS, type DisplayPrefs } from "@/components/doc/adapted-document";
 import { writtenIn } from "@/lib/adapt/profile";
@@ -15,11 +15,16 @@ const TINT_OPTIONS: { v: DisplayPrefs["tint"]; label: string; swatch: string }[]
   { v: "gray", label: "Gray", swatch: "bg-[oklch(0.94_0.005_265)]" },
 ];
 
-export function StudentView({ result }: { result: AdaptResult }) {
+export function StudentView({ result, open }: { result: AdaptResult; open: boolean }) {
   const needs = result.profile.needs;
   const [prefs, setPrefs] = useState<DisplayPrefs>({ ...DEFAULT_PREFS, tint: needs.includes("dyslexia") ? "cream" : "paper" });
   const [focus, setFocus] = useState<number | null>(needs.includes("adhd") ? 0 : null);
   const tts = useReadAloud(result.assignment, writtenIn(result));
+  // Looking at another tab stops the voice, as leaving the page would.
+  const { stop } = tts;
+  useEffect(() => {
+    if (!open) stop();
+  }, [open, stop]);
   const total = result.assignment.sections.length;
 
   return (
@@ -46,7 +51,7 @@ export function StudentView({ result }: { result: AdaptResult }) {
           {TINT_OPTIONS.map((t) => (
             <label key={t.v} className="grid size-11 cursor-pointer place-items-center" title={t.label}>
               <input type="radio" name="tint" className="peer sr-only" checked={prefs.tint === t.v} onChange={() => setPrefs((p) => ({ ...p, tint: t.v }))} />
-              <span className={cn("block size-7 rounded-full border-2 border-rule-strong peer-checked:border-ink peer-checked:ring-2 peer-checked:ring-ink peer-checked:ring-offset-2 peer-checked:ring-offset-paper peer-focus-visible:outline peer-focus-visible:outline-3 peer-focus-visible:outline-brand", t.swatch)} />
+              <span className={cn("swatch block size-7 rounded-full border-2 border-rule-strong peer-checked:border-ink peer-checked:ring-2 peer-checked:ring-ink peer-checked:ring-offset-2 peer-checked:ring-offset-paper peer-focus-visible:outline peer-focus-visible:outline-3 peer-focus-visible:outline-brand", t.swatch)} />
               <span className="sr-only">{t.label}</span>
             </label>
           ))}
