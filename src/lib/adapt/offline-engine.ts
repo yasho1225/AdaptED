@@ -143,7 +143,7 @@ const isTrueFalse = (q: ParsedQuestion) => q.kind === "truefalse";
 const isBonus = (q: ParsedQuestion) => /^bonus/i.test(q.label);
 const isMatch = (q: ParsedQuestion) => q.kind === "match";
 /** Asks for one number, in words: "What is the total cost?" */
-const isAmount = (q: ParsedQuestion) => /^\s*(?:about\s+)?how (?:many|much|far|long|old|tall|heavy)\b|\bwhat (?:is|was) the (?:total|sum|difference|area|perimeter|volume|average|cost|price)\b/i.test(q.text) && !/\b(?:explain|why|how do you know)\b/i.test(q.text);
+const isAmount = (q: ParsedQuestion) => /^\s*(?:about\s+)?(?:what percent|how (?:many|much|far|long|old|tall|heavy))\b|\bwhat (?:is|was) the (?:total|sum|difference|area|perimeter|volume|average|cost|price)\b/i.test(q.text) && !/\b(?:explain|why|how do you know)\b/i.test(q.text);
 const blanksIn = (q: ParsedQuestion) => q.text.match(BLANK)?.length ?? 0;
 
 /** How long a piece of writing the question asks for, when it says so. */
@@ -177,7 +177,8 @@ function sumSteps(q: ParsedQuestion): string[] | undefined {
 
 function isMath(q: ParsedQuestion): boolean {
   if (isBareMath(q)) return true;
-  return /\d/.test(q.text) && /\b(how many|how much|what time|solve|calculate|total|each|altogether|per|left|remains?|remaining|fractions?|percent)\b|\$\d/i.test(q.text) && !/\b(paragraph|essay|story|poem|sentences?)\b/i.test(q.text);
+  // A year is not a number to work with.
+  return /\d/.test(q.text.replace(/\b(?:1[5-9]|20)\d\d\b/g, "")) && /\b(how many|how much|what time|solve|calculate|total|each|altogether|per|left|remains?|remaining|fractions?|percent)\b|\$\d/i.test(q.text) && !/\b(paragraph|essay|story|poem|sentences?)\b/i.test(q.text);
 }
 
 function iconFor(q: ParsedQuestion): CueIcon {
@@ -196,6 +197,7 @@ function starterFor(q: ParsedQuestion): string[] {
   if (essayLength(q)) return ["This essay is about ___.", "One reason is ___.", "This matters because ___."];
   if (isBareMath(q)) return ["My answer is ___."];
   if (isMath(q)) return ["The answer is ___ (write the units)."];
+  if (/^\s*(?:draw|sketch|shade|label|circle|underline)\b/.test(t)) return [];
   if (isAmount(q)) return ["The answer is ___."];
   if (/how do you know|how can you tell/.test(t)) return ["My answer is ___.", "I know because ___."];
   if (/^\s*which\b/.test(t)) return ["I choose ___ because ___."];
@@ -218,6 +220,7 @@ function starterFor(q: ParsedQuestion): string[] {
   if (/\birony|ironic\b/.test(t)) return ["Lincoln expected ___, but actually ___."].map((x) => (/lincoln/.test(t) ? x : "The speaker expected ___, but actually ___."));
   if (/\bis .+ correct\b|\bis .+ right\b/.test(t)) return ["___ is (correct / not correct) because ___."];
   if (/\bwhy\b/.test(t)) return ["___ because ___."];
+  if (/^\s*how (?:do|does|did)\b/.test(t)) return ["First, ___.", "Then ___."];
   if (/\bhow\b/.test(t)) return ["One way is ___. This shows ___."];
   if (/\b(name|list|identify)\b/.test(t)) return ["One is ___. Another is ___."];
   if (/\b(opinion|agree|believe|would you)\b/.test(t)) return ["I think ___ because ___."];
@@ -542,7 +545,7 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
   groups.forEach((g, gi) => {
     const directions = toDirections(g.directions);
     if (g.options) directions.push({ type: "text", text: ["**Choose from:**", ...g.options].join("\n") });
-    const name = g.heading ?? (bonus(g.questions) ? "Bonus" : undefined);
+    const name = g.heading || (bonus(g.questions) ? "Bonus" : undefined);
     if (!split || !g.questions.length) {
       questionSections.push({ heading: name ?? "Questions", blocks: [...directions, ...g.questions.map(questionBlock)] });
       return;
@@ -632,7 +635,7 @@ export function adaptOffline(source: string, profile: LearnerProfile): AdaptedAs
         ...directionBlocks,
       ],
     });
-    const work: Block[] = [...vocabBlocks, ...readingSections.flatMap((s) => s.blocks), ...(notesBlock ? [notesBlock] : []), ...(exampleBlock ? [exampleBlock] : []), ...questionSections.flatMap((s) => [...(parsed.parts.some((p) => s.heading.startsWith(p.heading)) || s.heading === "Bonus" ? [{ type: "text" as const, text: `**${s.heading}**` }] : []), ...s.blocks])];
+    const work: Block[] = [...vocabBlocks, ...readingSections.flatMap((s) => s.blocks), ...(notesBlock ? [notesBlock] : []), ...(exampleBlock ? [exampleBlock] : []), ...questionSections.flatMap((s) => [...(parsed.parts.some((p) => p.heading && s.heading.startsWith(p.heading)) || s.heading === "Bonus" ? [{ type: "text" as const, text: `**${s.heading}**` }] : []), ...s.blocks])];
     sections.push({ heading: "The work", blocks: work });
     sections.push({
       heading: "When you finish",

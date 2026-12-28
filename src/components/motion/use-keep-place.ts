@@ -24,16 +24,24 @@ export function useKeepPlace() {
         if (r.top <= line() && r.bottom > line()) place = { el, share: (line() - r.top) / r.height };
       }
     };
+    const back = () => {
+      if (!place?.el.isConnected || window.scrollY === 0) return;
+      const r = place.el.getBoundingClientRect();
+      const by = r.top + r.height * place.share - line();
+      if (Math.abs(by) > 1) window.scrollBy({ top: by, behavior: "instant" });
+    };
     const restore = () => {
       if (now() === layout) return;
       cancelAnimationFrame(raf);
+      // Now, and again once the browser has made its own correction for what moved.
+      back();
       raf = requestAnimationFrame(() => {
-        layout = now();
-        if (place?.el.isConnected && window.scrollY > 0) {
-          const r = place.el.getBoundingClientRect();
-          window.scrollBy({ top: r.top + r.height * place.share - line(), behavior: "instant" });
-        }
-        note();
+        back();
+        raf = requestAnimationFrame(() => {
+          back();
+          layout = now();
+          note();
+        });
       });
     };
     layout = now();

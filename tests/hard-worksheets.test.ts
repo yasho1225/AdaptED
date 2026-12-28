@@ -127,6 +127,18 @@ const SHEETS: Record<string, string[]> = {
   "planets.txt": ["1", "2", "3", "4"],
   "roman.txt": ["A1", "A2", "A3", "B1", "B2", "C1"],
   "spelling.txt": ["A", "B", "C"],
+  "water.txt": ["1"],
+  "bread.txt": ["1", "2"],
+  "rosa.txt": ["1", "2", "3", "4"],
+  "roman-parts.txt": ["1", "1i", "1ii", "1iii", "2", "2a", "2b", "2c", "3"],
+  "columns.txt": ["1", "2", "3", "4", "5"],
+  "qa.txt": ["1", "2", "3"],
+  "animals.txt": ["A", "B", "C"],
+  "essay.txt": ["1"],
+  "lab-table.txt": ["1", "2", "B1", "B2"],
+  "guide.txt": ["1", "2", "3"],
+  "grammar.txt": ["1", "2", "3"],
+  "match-lower.txt": ["1", "2", "3"],
 };
 const DIR = "tests/worksheets/";
 
@@ -153,6 +165,21 @@ describe("tables, poems and maths words", () => {
   it("keeps their lines", () => {
     expect(read("planets.txt")).toContain("Mars | 2 | 24.6 hours\nJupiter | 95 | 9.9 hours");
     expect(read("fog.txt")).toContain("The fog comes\non little cat feet.");
+  });
+  it("leaves a reading whole", () => {
+    expect(parseAssignment(readFileSync(DIR + "water.txt", "utf8")).passages).toEqual(["Water evaporates from oceans and lakes. It rises, cools, and forms clouds. Then it falls as rain or snow."]);
+    expect(parseAssignment(readFileSync(DIR + "bread.txt", "utf8")).directions).toEqual(["Read the text, then answer."]);
+  });
+  it("notices parts that were run together", () => {
+    const merged: AdaptedAssignment = { title: "Quiz", studentIntro: "", sections: [{ heading: "Questions", blocks: [{ type: "question", number: "1", text: "Answer each part. i) Who fought? ii) When did it end?" }] }], changes: [], teacherNotes: [], barriers: [], preserved: { objectives: [], vocabulary: [] } };
+    expect(checkFidelity("1. Answer each part.\ni) Who fought?\nii) When did it end?", merged).unsure).not.toEqual([]);
+  });
+  it("keeps a direction above the questions it is for", () => {
+    for (const [f, d, q] of [["guide.txt", "Answer in complete sentences.", "Why do people vote?"], ["grammar.txt", "Rewrite the sentences", "Ava plays soccer."]]) {
+      const t = read(f);
+      expect(t.indexOf(d), f).toBeGreaterThan(t.indexOf(f === "guide.txt" ? "democracy" : "swim read"));
+      expect(t.indexOf(d), f).toBeLessThan(t.indexOf(q));
+    }
   });
   it("gives no maths help to a writing task", () => {
     expect(assignmentToPlainText(make(readFileSync(DIR + "hatchet.txt", "utf8"), "adhd").assignment)).not.toMatch(/numbers|operation|units/);

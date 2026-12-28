@@ -96,7 +96,7 @@ export function TransformView({ source, profile, result, loading }: Props) {
     { label: `Student: ${needLabel} · ${profile.supports.length} kinds of help`, done: true },
     { label: result ? (result.source === "curated" ? "Opened the pre-made example" : result.source === "ai" ? "Wrote the new version" : "Built a version without AI") : "Writing the new version", done: !!result },
     {
-      label: result ? `Checked: ${result.fidelity.matchedQuestions} of ${result.fidelity.originalQuestions} questions kept` : "Checking that every question is still there",
+      label: result ? result.fidelity.unsure.length ? "Checked: some lines need a look from you" : `Checked: ${result.fidelity.matchedQuestions} of ${result.fidelity.originalQuestions} questions kept` : "Checking that every question is still there",
       done: !!result,
     },
   ];

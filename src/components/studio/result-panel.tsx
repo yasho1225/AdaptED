@@ -30,12 +30,12 @@ export function ResultSummary({ result, onRunLive }: { result: AdaptResult; onRu
       ? "Made just now by AI. Read it over before you share it."
       : result.source === "curated"
         ? "Pre-made example, not made just now."
-        : `Made without AI, because ${REASONS[result.fallbackReason ?? "api_error"]}. ${result.profile.supports.length ? "The help is added, but the wording stays close to the original." : "No kinds of help are turned on, so it is close to the original."}`;
+        : `Made without AI, because ${REASONS[result.fallbackReason ?? "api_error"]}. ${result.profile.supports.length ? "The help is added, but the wording stays close to the original. Compare the two before you share it." : "No kinds of help are turned on, so it is close to the original."}`;
   return (
     <div className="space-y-1.5 text-base text-ink-2">
       <dl className="flex flex-wrap gap-x-6 gap-y-1">
         <Metric label="Questions kept">
-          {f.originalQuestions ? `${f.matchedQuestions} of ${f.originalQuestions}` : "none found"}
+          {!f.originalQuestions ? "none found" : f.unsure.length ? `${f.matchedQuestions} found, please check` : `${f.matchedQuestions} of ${f.originalQuestions}`}
           {f.restored.length > 0 && <span className="font-normal text-warn"> ({f.restored.length} put back word for word)</span>}
         </Metric>
         <Metric label="Words per sentence">
@@ -55,7 +55,7 @@ export function ResultSummary({ result, onRunLive }: { result: AdaptResult; onRu
       </p>
       {f.unsure.length > 0 && (
         <div className="rounded-lg bg-warn-soft px-4 py-3 text-base text-warn">
-          <p className="font-semibold">{f.unsure.length === 1 ? "One line of your original may be missing. Please check it:" : `${f.unsure.length} lines of your original may be missing. Please check them:`}</p>
+          <p className="font-semibold">{f.unsure.length > 2 && f.unsure.length * 2 > f.matchedQuestions ? "AdaptED couldn’t read this layout well. Please compare the whole page with your original. These lines may be missing or mixed up:" : f.unsure.length === 1 ? "One line of your original may be missing or mixed up. Please check it:" : `${f.unsure.length} lines of your original may be missing or mixed up. Please check them:`}</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5">
             {f.unsure.slice(0, 5).map((l) => (
               <li key={l}>{l}</li>

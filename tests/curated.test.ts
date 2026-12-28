@@ -24,6 +24,7 @@ describe.each(SAMPLES)("curated outputs — $id", (sample) => {
     const f = checkFidelity(sample.text, a);
     expect(f.missing, "missing questions").toEqual([]);
     expect(f.choicesPreserved).toBe(true);
+    expect(f.unsure, "false alarms").toEqual([]);
     expect(f.altered, "questions whose content drifted").toEqual([]);
 
     a.changes.forEach((c) => expect(RESEARCH[c.evidence], c.evidence).toBeDefined());

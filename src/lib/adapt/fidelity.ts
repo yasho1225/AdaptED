@@ -2,7 +2,7 @@
  * Academic fidelity checks. These are computed by AdaptED's own code — not
  * claimed by the model — so the teacher can trust the "nothing was lost" badge.
  */
-import { BLANK, answerable, keyVocabulary, normalize, parseAssignment, splitInlineQuestions, splitSentences, words, type ParsedQuestion } from "./analyze";
+import { BLANK, answerable, keyVocabulary, normalize, parseAssignment, splitInlineChoices, splitInlineQuestions, splitSentences, words, type ParsedQuestion } from "./analyze";
 import { isEnglish } from "./profile";
 import type { AdaptedAssignment, Block, FidelityReport, OutputLanguage } from "./types";
 
@@ -74,12 +74,12 @@ const FURNITURE = /^[\s_.·…-]*$|^\s*(?:student\s*)?(?:name|date|class|period|
 /** "Name: ____ Date: ____" on a line that also holds the title. */
 const FIELDS = /(?:student\s*)?\b(?:name|date|class|period|teacher|hour|block|score|grade)\s*[:#：]?\s*(?:_{2,}|\.{5,})/gi;
 /** The number or name in front of a question, which the new version shows in its own way. */
-const LABEL = /^\s*(?:q(?:uestion)?\s*#?\s*\d{1,2}[.):\s]*|#?\(?\d{1,2}\s*[.):]\s*|\(?[a-h][.)]\s|[-•*]\s|(?:bonus|extra credit|challenge)[^:.–—-]*[:.–—-]\s*|(?:directions?|instructions?)\s*:)/i;
+const LABEL = /^\s*(?:q(?:uestion)?\s*#?\s*\d{1,2}[.):\s]*|#?\(?\d{1,2}\s*[.):]\s*|\(?(?:[a-h]|i{1,3}|iv|v)[.)]\s|[-•*]\s|(?:bonus|extra credit|challenge)[^:.–—-]*[:.–—-]\s*|(?:directions?|instructions?)\s*:)/i;
 /** A numbered or named question, however it is numbered. */
 const NUMBERED = /^[\s_()[\]]*(?:q(?:uestion)?\s*#?\s*\d|#?\(?\d{1,2}\s*[.):]\s*[^\d\s]|bonus|extra credit|challenge)/i;
 const HAS_BLANK = /_{2,}\s*\w|\w[^_]*_{2,}/;
 /** Opens a task: something the student makes or marks. */
-const TASK_LINE = /^\W*(?:[a-h][.)]\s+)?(write|draw|label|define|explain|describe|compare|list|match|put|circle|underline|solve|calculate|graph|identify|summarize|use|complete the|fill in)\b/i;
+const TASK_LINE = /^\W*(?:[a-h][.)]\s+)?(write|draw|label|define|explain|describe|compare|list|match|put|circle|underline|solve|calculate|graph|identify|summarize|use|shade|tell me|fix|pick|choose|correct|rewrite|name|give|find|sketch|rank|sort|order|number|add|complete the|fill in)\b/i;
 
 /**
  * Compares the teacher's own lines with the new version, without trusting how the worksheet was split into
@@ -98,6 +98,7 @@ function unsureLines(original: string, adapted: AdaptedAssignment, verbatim: boo
   const asked = blocks.filter((b) => b.type === "question").map((b) => bag([b.text ?? "", ...(b.items ?? [])]));
   const told = [...blocks.filter((b) => b.type === "direction" || b.type === "notes").map(blockText), ...adapted.sections.map((s) => s.heading)].map((t) => bag([t]));
   const page = bag([adapted.title, ...adapted.sections.map((s) => s.heading), ...blocks.map(blockText)]);
+  const titled = bag([adapted.title]);
   const share = (line: string, b: Bag) => {
     const w = words(line.toLowerCase());
     if (!w.length) return 1;
@@ -111,7 +112,11 @@ function unsureLines(original: string, adapted: AdaptedAssignment, verbatim: boo
   /** Which question each numbered line became, so two that were run together are noticed. */
   const taken = new Map<Bag, string>();
 
-  for (const raw of normalize(original).split("\n").flatMap(splitInlineQuestions)) {
+  const lines = normalize(original.replace(/\t/g, "   ")).split("\n").flatMap(splitInlineQuestions).flatMap((l) => (/^\D*\d{1,2}[.)].*? {2,}\(?[A-Za-z][.)]/.test(l) ? l.split(/ {2,}(?=\(?[A-Za-z][.)]\s)/) : splitInlineChoices(l)));
+  // In a reading with questions after it, "Have you ever wondered…?" is part of the reading.
+  const numbered = lines.some((l) => NUMBERED.test(l));
+  for (const raw of lines) {
+    if (/^\W*(?:\d{1,2}|[a-h])?[.)]?[_\s.]*$/i.test(raw)) continue;
     const line = raw.replace(FIELDS, " ").replace(/^\s*[_()[\]\s]+(?=\d{1,2}\s*[.)])/, "").trim();
     if (!line || FURNITURE.test(line)) continue;
     const reading = words(line).length > 45 && !NUMBERED.test(line);
@@ -125,19 +130,31 @@ function unsureLines(original: string, adapted: AdaptedAssignment, verbatim: boo
         continue;
       }
     }
+    // A line is a task when it opens with one; "Use your eyes!" inside a reading isn't.
+    let telling = true;
     for (const s of splitSentences(line.replace(LABEL, ""))) {
-      const p = s.replace(LABEL, "");
-      const asks = !reading && !/^["“]/.test(p) && (/\?["”)]?$/.test(p) || HAS_BLANK.test(p));
-      const task = !reading && words(p).length > 2 && TASK_LINE.test(p);
-      if (asks && words(p).length > 2 && !inOne(p, asked) && !(HAS_BLANK.test(p) && inOne(p, told))) add(s);
+      const p = s.replace(LABEL, "").replace(/^\s*(?:[-=]?>|→|Q\s*:|A\s*:)\s*/i, "");
+      const isTitle = share(p, titled) === 1 && words(p).length >= words(adapted.title).length;
+      const asks = !isTitle && (!reading || !numbered) && !/^["“]/.test(p) && (/\?["”)]?$/.test(p) || HAS_BLANK.test(p));
+      telling &&= TASK_LINE.test(p) || /^(read|look|watch|listen|answer|think|remember|follow|study|then|be sure|work)\b/i.test(p);
+      const task = !reading && telling && !/^Name\b.*[:_]/.test(p) && words(p).length > 2 && TASK_LINE.test(p);
+      if (asks && words(p).length > 2 && !inOne(p, asked) && !(HAS_BLANK.test(p) && (inOne(p, told) || (p.includes("|") && share(p, page) >= enough)))) add(s);
       else if (task && !inOne(p, [...asked, ...told])) add(s);
-      else if (verbatim && share(p, page) < enough) add(s);
+      else if (verbatim && (words(p).length > 1 || LABEL.test(line)) && share(p, page) < enough) add(s);
     }
+  }
+  // "a) … b) …" left inside one question or direction: they were several.
+  for (const b of blocks) {
+    if (b.type !== "question" && b.type !== "direction") continue;
+    const inside = (b.text ?? "").replace(/\*\*/g, "").match(/(?:^|\s)\(?(?:[a-h]|i{1,3}|iv|\d{1,2})[.)]\s+(?=\S)/gi) ?? [];
+    const labels = inside.map((l) => l.replace(/[^a-z0-9]/gi, "").toLowerCase());
+    const next = (l: string) => (/^\d/.test(l) ? String(Number(l) + 1) : /^i+$/.test(l) ? `${l}i` : String.fromCharCode(l.charCodeAt(0) + 1));
+    if (labels.some((l) => labels.includes(next(l)))) add((b.text ?? "").replace(/\*\*/g, ""));
   }
   // Two exercises that ended up in one question: more has been put in it than any one of them says.
   if (verbatim) {
-    const starts = normalize(original).split("\n").map((l) => l.trim()).filter((l) => /^(put|match|label|circle|draw|write (?:a|an))\b[^.?!]{8,}/i.test(l));
-    for (const b of blocks) if (b.type === "question") for (const l of starts) if ((b.text ?? "").replace(/\*\*/g, "").indexOf(l.slice(0, 24)) > 40) add(l);
+    const starts = normalize(original).split("\n").map((l) => l.trim()).filter((l) => /^(put|match|label|circle|draw|shade|fix|rewrite|tell me|write (?:a|an))\b[^.?!]{8,}/i.test(l));
+    for (const b of blocks) if (b.type === "question") for (const l of starts) if ((b.text ?? "").replace(/\*\*/g, "").indexOf(l.slice(0, 20)) > 0) add(l);
   }
   return out;
 }

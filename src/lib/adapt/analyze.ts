@@ -49,7 +49,7 @@ const BONUS_LINE = /^\s*(bonus|extra credit|challenge|extension)(?:\s+(?:questio
 /** "Part A: Vocabulary", "Section 2" */
 const PART_LINE = /^\s*(?:part|section)\s+([A-H]|\d|I{1,3}|IV|V)\b\s*[:.\-–—]*\s*(.*)$/i;
 /** A line after a finished question that gives the class something else to do, rather than carrying the question on. */
-const NEW_TASK = /^\W*(read|do|due|finish|study|bring|turn in|hand in|remember|don'?t forget|homework|extra credit|bonus|note|reminder)\b/i;
+const NEW_TASK = /^\W*(answer|read|do|due|finish|study|bring|turn in|hand in|remember|don'?t forget|homework|extra credit|bonus|note|reminder)\b/i;
 /** "II. Questions", "III. Map: Label England". Capitals only, so "i." stays a list. */
 const ROMAN_LINE = /^\s*(I{1,3}|IV|VI{0,3}|IX|X)[.:)]\s+(\S.*)$/;
 /** "Materials:", "Procedure:", "Analysis:" on a line of its own. */
@@ -57,32 +57,34 @@ const COLON_HEADING = /^(?!\s*(?:directions?|instructions?|task|to do)\b)\s*[A-Z
 /** Parts whose numbered lines are things to do, not questions to answer. */
 const STEPS_PART = /\b(procedure|steps|methods?|materials|what to do|how to)\b/i;
 /** A line that starts a different exercise, even right under a question. */
-const NEW_EXERCISE = /^(match|put|order|number|arrange|sort|label|circle|underline|fill in|complete|choose the|write (?:a|an|the letter|true)|draw)\b/i;
+const NEW_EXERCISE = /^(on the back|add|match|put|order|number|arrange|sort|shade|sketch|rewrite|fix|tell me|label|circle|underline|fill in|complete|choose the|write (?:a|an|the letter|true)|draw)\b/i;
 /** Verbs of an exercise that stands alone. Wider than TASK, for lines already known to be instructions. */
-const EXERCISE = new RegExp(`${TASK_WORDS.slice(0, -3)}|label|put|order|number|arrange|sort|color|colour|match|circle|underline|fill)\\b`, "i");
+const EXERCISE = new RegExp(`${TASK_WORDS.slice(0, -3)}|label|put|order|number|arrange|sort|color|colour|match|circle|underline|fill|add|shade|fix|pick|correct|rewrite|tell me|sketch|rank)\\b`, "i");
 /** How a question opens: enough to know one that has no number. */
 const ASKING = /^["“¿]?(what|why|how|who|whose|whom|where|when|which|do|does|did|is|are|was|were|can|could|would|should|will|have|has|if|in what|at what|to what)\b/i;
+/** "Your story should have:", "Be sure to include:" */
+const LISTS_NEEDS = /\b(should|must|needs?|includes?|have|has|remember|sure)\b/i;
 const TRUE_FALSE = /\btrue\s*(?:or|\/|,)?\s*false\b|\bT\s*(?:\/|or)\s*F\b|^T\s+F\b|\sT\s+F\s*$/i;
 export const isTrueFalseText = (text: string) => TRUE_FALSE.test(text);
 /** Room to write a word or number inside a sentence. */
 export const BLANK = /_{2,}|\.{5,}|…{2,}/g;
 /** "Directions:", "Instructions:" and the like, in front of what to do. */
-const DIRECTION_PREFIX = /^(?:directions?|instructions?|task|to do)\s*[:\-–—]\s*/i;
+const DIRECTION_PREFIX = /^(?:directions?|instructions?|(?:your )?task|to do|(?:writing )?prompt|assignment)\s*[:\-–—]\s*/i;
 /** Lines that only hold room to write: "________", "......". */
 const ANSWER_LINE = /^[\s_.·…-]*$/;
 /** A bulleted question or task. */
-const BULLET = /^\s*[-•*◦▪]\s+/;
-const SUB_LINE = /^\s*\(?([a-h])[.)]\s+(.+)$/i;
+const BULLET = /^\s*(?:[-•*◦▪→]|[-=]?>)\s+/;
+const SUB_LINE = /^\s*\(?([a-h]|i{1,3}|iv|vi{0,3})[.)]\s+(.+)$/i;
 const CHOICE_LINE = /^\s*\(?([A-Ea-e])[.)]\s+(.+)$/;
 const IMPERATIVE =
-  /^(annotate|reread|mark|read|answer|explain|describe|write|list|name|complete|use|show|draw|label|compare|contrast|identify|define|discuss|summarize|solve|find|calculate|circle|underline|highlight|choose|select|match|fill|look|listen|watch|think|work|turn|underline|analyze|support|cite|create|make|record|review|check|tell|give|include|after|before|then|be sure|remember|put|order|number|arrange|sort|color|follow|study|copy|graph|round|simplify|estimate|predict|don't forget|true or false)\b/i;
+  /^(annotate|reread|mark|read|answer|explain|describe|write|list|name|complete|use|show|draw|label|compare|contrast|identify|define|discuss|summarize|solve|find|calculate|circle|underline|highlight|choose|select|match|fill|look|listen|watch|think|work|turn|underline|analyze|support|cite|create|make|record|review|check|tell|give|include|be sure|remember|on the back|add|put|order|number|arrange|sort|color|follow|study|copy|graph|round|simplify|estimate|predict|don't forget|true or false|shade|fix|pick|correct|rewrite|tell|think about|sketch|rank)\b|^(?:then|next|first|after that|when you finish|after you read|before you (?:start|begin|read))\b,?\s+(?:annotate|read|mark|answer|explain|describe|write|list|name|complete|show|draw|label|compare|identify|define|discuss|summarize|solve|find|calculate|circle|underline|highlight|choose|match|fill|check|turn in|hand in|be sure)\b/i;
 
 export function normalize(text: string): string {
   return text.replace(/\r\n?/g, "\n").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\t/g, " ");
 }
 
 /** Dots that don't end a sentence: "Dr. Smith", "vs. Brown", "John F. Kennedy". */
-const ABBREVIATION = /\b(Dr|Mr|Mrs|Ms|Mx|Prof|St|Mt|vs|e\.g|i\.e|U\.S|Jr|Sr|Gen|Col|Capt|Lt|Sgt|Sen|Rep|Gov|Pres|Fig|pp?|No(?=\. \d)|Vol|approx)\.(?=\s)/g;
+const ABBREVIATION = /\b(Dr|Mr|Mrs|Ms|Mx|Prof|St|Mt|vs|e\.g|i\.e|U\.S|Jr|Sr|Gen|Col|Capt|Lt|Sgt|Sen|Rep|Gov|Pres|Fig|pp?|(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)(?=\. \d)|No(?=\. \d)|Vol|approx)\.(?=\s)/g;
 const INITIAL = /(?<=\b[A-Z][a-z]+ )([A-Z])\.(?= (?!The|This|That|These|It|He|She|They|We|You|In|An?\b)[A-Z][a-z])/g;
 
 export function splitSentences(text: string): string[] {
@@ -215,14 +217,18 @@ function looksLikeChoices(lines: string[], parent: string): boolean {
   if (!lines.every((l) => words(l).length <= 14)) return false;
   if (/choose|select|circle|which|pick/i.test(parent)) return true;
   // "a) Define … b) Why …?" are questions of their own.
-  const bare = lines.map((l) => l.replace(/^\s*\(?[A-Ha-h][.)]\s*/, ""));
+  const bare = lines.map((l) => l.replace(/^\s*\(?(?:[A-Ha-h]|i{1,3}|iv|v)[.)]\s*/, ""));
+  if (/^\s*\(?i[.)]/.test(lines[0])) return false;
   if (bare.some((l) => /\?\s*$/.test(l) || (IMPERATIVE.test(l) && TASK.test(l)))) return false;
   const capital = lines.every((l) => /^\s*\(?[A-H][.)]/.test(l));
   return capital || /\?\s*$/.test(parent) || new RegExp(BLANK.source).test(parent) || !IMPERATIVE.test(parent);
 }
 
 /** "2. The capital is: a) Paris b) Rome c) Bern" on one line: puts each choice on its own line. */
-function splitInlineChoices(line: string): string[] {
+export function splitInlineChoices(line: string): string[] {
+  // "i) … ii) … iii) …"
+  const roman = [...line.matchAll(/(?:^|(?<=\s))\(?(i{1,3}|iv|v)[.)]\s+(?=\S)/g)];
+  if (roman.length > 1 && roman.every((m, i) => m[1] === ["i", "ii", "iii", "iv", "v"][i])) return [0, ...roman.map((m) => m.index).filter((i) => i > 0)].map((c, i, cuts) => line.slice(c, cuts[i + 1]).trim()).filter(Boolean);
   const at: number[] = [];
   let first = "";
   for (const m of line.matchAll(/(?:^|(?<=\s))\(?([A-Ha-h])([.)])\s*(?=\S)/g)) {
@@ -249,6 +255,8 @@ const FIELD = /(?:student\s*)?\b(?:name|date|class|period|teacher|hour|block|sco
  * Puts each question back on its own line when a line holds the numbers 1, 2, … in order.
  */
 export function splitInlineQuestions(line: string): string[] {
+  // Two columns: "1. What is a delta?        2. Where is it?"
+  if (/^\s*\d{1,2}[.)]/.test(line) && / {3,}\d{1,2}[.)]\s/.test(line)) return line.split(/ {3,}(?=\d{1,2}[.)]\s)/).map((l) => l.trim());
   const at: number[] = [];
   let want = 1;
   for (const m of line.matchAll(/(?:^|(?<=[.?!:)_]\s{1,3}))(\d{1,2})[.)]\s*(?=[A-Z"“_¿¡])/g)) {
@@ -265,6 +273,14 @@ export function splitInlineQuestions(line: string): string[] {
   }
   const cuts = at[0] === 0 ? at : [0, ...at];
   return cuts.map((c, i) => line.slice(c, cuts[i + 1]).trim()).filter(Boolean);
+}
+
+/** True for "As we discussed, … Annotate the text, then answer the questions.": background, then what to do with this page. */
+function isIntro(sentences: string[]): boolean {
+  const told = sentences.map((s) => IMPERATIVE.test(s));
+  const first = told.indexOf(true);
+  // The directions come last and in one run, and speak of the page. "Look at a slice of bread" in a reading doesn't.
+  return first >= 0 && told.slice(first).every(Boolean) && sentences.slice(first).some((s) => /\b(text|passage|questions?|answers?|sentences|below|evidence|your work|worksheet|problems?|paragraph|page|claims?|essay)\b/i.test(s));
 }
 
 /** Split an assignment into title, passages, directions and an ordered question inventory. */
@@ -310,6 +326,12 @@ export function parseAssignment(raw: string): ParsedAssignment {
 
   const flushParagraph = () => {
     // "The Nile" on the line right above "The Nile is the longest river…" is a heading, not the start of the sentence.
+    // "Grammar" with "Fix the sentences below." right under it.
+    if (paragraph.length > 1 && words(paragraph[0]).length <= 4 && /^[A-Z][^.?!:;,]*$/.test(paragraph[0]) && !IMPERATIVE.test(paragraph[0]) && IMPERATIVE.test(paragraph[1]) && (title !== null || passages.length || questions.length)) {
+      if (heading) passages.push(heading);
+      heading = paragraph[0];
+      paragraph = paragraph.slice(1);
+    }
     const block = paragraph;
     const [head, body] = paragraph;
     if (body && words(head).length <= 6 && !/[.?!:;,"–—-]$/.test(head) && /^[A-Z]/.test(head) && /^[A-Z]/.test(body) && words(body).length >= 8) paragraph[0] = `${head}:`;
@@ -328,6 +350,10 @@ export function parseAssignment(raw: string): ParsedAssignment {
       list.push(d);
       given.push({ text: d, list, after: questions.length, part });
     };
+    if (block.length > 1 && /:$/.test(block[0].trim()) && block.slice(1).every((l) => BULLET.test(l)) && LISTS_NEEDS.test(block[0])) {
+      toDirections(`${block[0].trim()} ${block.slice(1).map((l) => l.replace(BULLET, "").trim()).join("; ")}.`);
+      return;
+    }
     // Poems, tables and lists keep their lines.
     const table = block.length > 1 && block.filter((l) => /\S\s*\|\s*\S|\S {3,}\S/.test(l)).length >= block.length - 1;
     const short = block.length > 1 && block.every((l) => l.length <= 55) && block.reduce((n, l) => n + l.length, 0) / block.length < 42;
@@ -348,7 +374,7 @@ export function parseAssignment(raw: string): ParsedAssignment {
       verse = passages.length;
       return;
     }
-    if ((labelled || /^(safety|note|reminder|hint|important)\s*:/i.test(p)) && words(p).length <= 80) {
+    if ((labelled || /^(safety|note|reminder|remember|hint|important|materials)\s*:/i.test(p)) && words(p).length <= 80) {
       openPart();
       toDirections(p);
       return;
@@ -364,9 +390,9 @@ export function parseAssignment(raw: string): ParsedAssignment {
     const firstSentence = sentences[0] ?? p;
     if (/^["“]/.test(p)) {
       passages.push(p);
-    } else if (words(p).length <= 40 && IMPERATIVE.test(firstSentence) && !/[^.]{200,}/.test(p)) {
+    } else if (words(p).length <= 40 && IMPERATIVE.test(firstSentence) && sentences.filter((s) => IMPERATIVE.test(s)).length * 2 >= sentences.length) {
       toDirections(p);
-    } else if (words(p).length <= 80 && sentences.some((s) => IMPERATIVE.test(s))) {
+    } else if (words(p).length <= 80 && !passages.length && isIntro(sentences)) {
       // A short intro mixing context and instructions: separate the two.
       const context = sentences.filter((s) => !IMPERATIVE.test(s));
       const instr = sentences.filter((s) => IMPERATIVE.test(s));
@@ -389,9 +415,13 @@ export function parseAssignment(raw: string): ParsedAssignment {
     if (/^(name|date)\s*[:：]?[\s_]*(date|name|class|period)\s*[:：]?[\s_]*$/i.test(line)) continue;
     if (/^(student\s*)?(name|date|class|period|teacher|hour|block)\s*[:#：]?\s*[_\s.\d]*$/i.test(line) || /^(name|date)\s*[:：]/i.test(line)) continue;
 
+    if (title === null && !questions.length && !passages.length && !directions.length && !paragraph.length && /^(lab|unit|lesson|chapter|study guide|worksheet|quiz|topic)\b[^:]{0,20}:\s*\S/i.test(line) && words(line).length <= 16) {
+      title = line;
+      continue;
+    }
     if (title === null && questions.length === 0 && passages.length === 0 && directions.length === 0 && paragraph.length === 0) {
       const wc = words(line).length;
-      if (wc > 0 && wc <= 12 && !/[.?!]$/.test(line) && !QUESTION_LINE.test(line)) {
+      if (wc > 0 && wc <= 12 && !/[.?!]$/.test(line) && !QUESTION_LINE.test(line) && !SUB_LINE.test(line) && !ROMAN_LINE.test(line) && !PART_LINE.test(line) && !/^(?:Q(?:uestion)?\s*:|word (?:box|bank|list)\b)/i.test(line)) {
         title = line.replace(/[:\-–—]+$/, "").trim();
         continue;
       }
@@ -430,7 +460,7 @@ export function parseAssignment(raw: string): ParsedAssignment {
       }
       continue;
     }
-    if (COLON_HEADING.test(line) && words(line).length <= 5 && title !== null) {
+    if (COLON_HEADING.test(line) && words(line).length <= 5 && title !== null && !(BULLET.test(lines[i + 1] ?? "") && LISTS_NEEDS.test(line))) {
       flushParagraph();
       if (heading) passages.push(heading);
       heading = line.replace(/:\s*$/, "").trim();
@@ -438,13 +468,25 @@ export function parseAssignment(raw: string): ParsedAssignment {
     }
     // "A. Write each word twice", "B. …" with no question above them: each is a task of its own.
     const own = line.match(SUB_LINE);
-    if (own && (IMPERATIVE.test(own[2]) || /\?\s*$/.test(own[2]))) {
+    const lettered = (l: string | undefined) => !!l && SUB_LINE.test(l.trim());
+    if (own && (IMPERATIVE.test(own[2]) || /\?\s*$/.test(own[2]) || lettered(lines[i + 1]) || lettered(lines[i - 1]))) {
       flushParagraph();
       ask({ label: own[1].toUpperCase(), text: own[2].trim(), choices: [] });
       continue;
     }
 
+    // "Q: Name one way to stop it." with "A: ______" under it.
+    if (/^A(?:ns(?:wer)?)?\s*[:.]\s*[_\s.]*$/i.test(line)) continue;
+    const asks = line.match(/^Q(?:uestion)?\s*:\s*(\S.*)$/i);
+    if (asks) {
+      flushParagraph();
+      ask({ label: `${questions.length + 1}`, text: asks[1], choices: [] });
+      continue;
+    }
+
     const q = line.match(QUESTION_LINE);
+    // "1. ________" is room for an answer, not a question.
+    if (q && !/[\p{L}\d]/u.test(q[3])) continue;
     const bonus = q ? null : line.match(BONUS_LINE);
     if (q || bonus) {
       flushParagraph();
@@ -476,7 +518,7 @@ export function parseAssignment(raw: string): ParsedAssignment {
         }
         if (QUESTION_LINE.test(next) || BONUS_LINE.test(next) || PART_LINE.test(next) || ROMAN_LINE.test(next) || COLON_HEADING.test(next) || DIRECTION_PREFIX.test(next)) break;
         // "Safety: wear goggles!" and "Put these in order:" are not the rest of this question.
-        if (!subs.length && (/^[A-Z]\w+: [a-z]+/.test(next) || (NEW_EXERCISE.test(next) && (/[.?!:]$/.test(qText) || TRUE_FALSE.test(qText))))) break;
+        if (!subs.length && (/^[A-Z]\w+: [a-z]+/.test(next) || (NEW_EXERCISE.test(next) && (/[.?!:_=]$/.test(qText) || TRUE_FALSE.test(qText))))) break;
         if (SUB_LINE.test(next) || CHOICE_LINE.test(next)) subs.push(next);
         else if (subs.length === 0 && !(NEW_TASK.test(next) && !/[,:;]$/.test(qText))) qText += " " + next;
         else break;
@@ -500,13 +542,24 @@ export function parseAssignment(raw: string): ParsedAssignment {
 
     // Unnumbered question lines become labelled questions too, as do bulleted tasks.
     const bulleted = BULLET.test(line);
+    // "Your story should have:" and the list under it say how, not what.
+    if (bulleted && /:\s*$/.test(paragraph[0] ?? "")) {
+      paragraph.push(line);
+      continue;
+    }
     const bare = line.replace(BULLET, "");
-    if ((/\?\s*$/.test(bare) && words(bare).length >= 4 && (bulleted || paragraph.length === 0 || (ASKING.test(bare) && /[.?!:]\s*$/.test(paragraph[paragraph.length - 1])))) || (bulleted && IMPERATIVE.test(bare) && TASK.test(bare))) {
+    if ((/\?\s*$/.test(bare) && words(bare).length >= 4 && (bulleted || paragraph.length === 0 || (ASKING.test(bare) && /[.?!:]\s*$/.test(paragraph[paragraph.length - 1])))) || (ASKING.test(bare) && /\?/.test(bare) && words(bare).length <= 40 && splitSentences(bare)[0].endsWith("?") && paragraph.length === 0) || (bulleted && IMPERATIVE.test(bare) && EXERCISE.test(bare) && !NEW_TASK.test(bare))) {
       flushParagraph();
       ask({ label: `${questions.length + 1}`, text: bare, choices: [] });
       continue;
     }
 
+    // "One thing I learned is ______." and "Which word means the opposite of brave", with no number.
+    if ((/[\p{L}][^_]*_{3,}/u.test(line) && !line.includes("|") && !IMPERATIVE.test(line)) || (/^(which|what|why|who|how (?:many|much|do|does|did))\b/i.test(line) && !/[.,;:]$/.test(line) && words(line).length <= 14 && paragraph.length === 0)) {
+      flushParagraph();
+      ask({ label: `${questions.length + 1}`, text: bare, choices: [] });
+      continue;
+    }
     // A writing task on its own line, under questions that had no numbers either.
     if (paragraph.length && /[.?!:]\s*$/.test(paragraph[paragraph.length - 1]) && NEW_EXERCISE.test(line) && IMPERATIVE.test(paragraph[0])) flushParagraph();
     paragraph.push(line);
@@ -548,14 +601,47 @@ export function parseAssignment(raw: string): ParsedAssignment {
     questions.sort((a, b) => (a.part ?? (a.label === "Bonus" ? 99 : -1)) - (b.part ?? (b.label === "Bonus" ? 99 : -1)));
   }
 
+  // Directions given between two questions stand right above the ones they are for.
+  for (const g of given) {
+    if (!g.after || g.after >= questions.length || !g.list.includes(g.text) || (g.part >= 0 && !g.list.length)) continue;
+    const next = questions[g.after];
+    if ((next.part ?? -1) !== g.part || (questions[g.after - 1].part ?? -1) !== g.part || next.label === "Bonus") continue;
+    g.list.splice(g.list.indexOf(g.text), 1);
+    const at = g.part + 1;
+    parts.splice(at, 0, { heading: "", letter: parts[g.part]?.letter, directions: [g.text] });
+    questions.forEach((q, i) => {
+      if (q.part !== undefined && q.part >= at) q.part++;
+      else if (i >= g.after && (q.part ?? -1) === g.part && q.label !== "Bonus") q.part = at;
+    });
+    given.forEach((o) => {
+      if (o.part >= at) o.part++;
+      else if (o !== g && o.after > g.after && o.part === g.part) o.part = at;
+    });
+  }
+
   for (const q of questions) {
+    if (q.kind === "match") q.text = q.text.replace(/[\s_]+$/, "");
     const says = q.part === undefined ? (parts.length ? [] : directions) : [...parts[q.part].directions, parts[q.part].heading];
     if (TRUE_FALSE.test(q.text) || (!/\?|_{2,}/.test(q.text) && !q.choices.length && says.some((d) => TRUE_FALSE.test(d)))) q.kind = "truefalse";
   }
 
+  // Questions inside the reading, on a sheet that has none anywhere else.
+  if (!lines.some((l) => QUESTION_LINE.test(l))) {
+    passages.forEach((p, i) => {
+      if (p.includes("\n") || /^["“]/.test(p)) return;
+      const all = splitSentences(p);
+      let found = all.filter((s) => /\?$/.test(s) && ASKING.test(s) && words(s).length > 2);
+      // Next to questions, "Then list two other leaders" is one of them.
+      if (found.length) found = all.filter((s) => found.includes(s) || (IMPERATIVE.test(s) && EXERCISE.test(s)));
+      if (!found.length || found.length === all.length) return;
+      passages[i] = all.filter((s) => !found.includes(s)).join(" ");
+      found.forEach((text) => questions.push({ label: `${questions.filter((q) => /^\d+$/.test(q.label)).length + 1}`, text, choices: [] }));
+    });
+  }
+
   // An essay prompt or a single task, with nothing numbered: the task itself is the question.
   if (!questions.length) {
-    const tasks = directions.filter((d) => TASK.test(d) && !/^(read|answer|look|listen|watch)\b[^.]*\.?$/i.test(d));
+    const tasks = directions.filter((d) => EXERCISE.test(d) && !/^[^.?!]{0,60}\b(?:should|must|needs? to|be sure to)\b[^.?!]{0,30}:/i.test(d) && !/^(read|answer|look|listen|watch)\b[^.]*\.?$/i.test(d));
     tasks.forEach((d, i) => {
       directions.splice(directions.indexOf(d), 1);
       questions.push({ label: `${i + 1}`, text: d, choices: [] });
@@ -571,7 +657,7 @@ export function parseAssignment(raw: string): ParsedAssignment {
     questions.forEach((q, i) => {
       if (q.label === "Bonus") return;
       const n = parseInt(q.label);
-      if (n < last || (n === last && !/[a-h]$/.test(q.label))) run++;
+      if (n < last || (n === last && !/[a-z]$/.test(q.label))) run++;
       if (n) last = n;
       if (letters[i]) q.label = `${letters[i]}${q.label}`;
       else if (run) q.label = `${String.fromCharCode(65 + run)}${q.label}`;
@@ -584,7 +670,7 @@ export function parseAssignment(raw: string): ParsedAssignment {
     if (n > 1) q.label = `${q.label} ${n}`;
     // Room to write after a finished question isn't part of it; a blank that ends a sentence is.
     const bare = q.text.replace(/\s*[_.…]{4,}\s*$/, "").trim();
-    if (/[?!.=:)]$/.test(bare) || IMPERATIVE.test(bare)) q.text = bare;
+    if ((/[?!.=:)]$/.test(bare) && !/_{2,}/.test(bare)) || IMPERATIVE.test(bare)) q.text = bare;
   }
 
   return { title, passages, directions, parts, questions };
