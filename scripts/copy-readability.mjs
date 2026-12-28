@@ -1,7 +1,7 @@
 // Usage: node scripts/copy-readability.mjs <outFile> — saves the site's own copy (outside worksheets) for readability scoring.
 import { chromium } from "playwright";
 import { writeFileSync } from "node:fs";
-const b = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium-1194/chrome-linux/chrome" });
+const b = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
 await ctx.addInitScript(() => localStorage.setItem("adapted-calm", "true"));
 const p = await ctx.newPage();

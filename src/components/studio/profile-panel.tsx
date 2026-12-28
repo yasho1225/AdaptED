@@ -5,7 +5,7 @@ import { GRADES, LANGUAGES, NEEDS, SUPPORTS, SUPPORT_IDS, supportsForNeeds } fro
 import { NEED_IDS, type LearnerProfile, type NeedId, type SupportId } from "@/lib/adapt/types";
 import { cn } from "@/lib/utils";
 
-export function ProfilePanel({ profile, onChange, action }: { profile: LearnerProfile; onChange: (p: LearnerProfile) => void; action?: React.ReactNode }) {
+export function ProfilePanel({ profile, onChange }: { profile: LearnerProfile; onChange: (p: LearnerProfile) => void }) {
   const toggleNeed = (n: NeedId) => {
     const has = profile.needs.includes(n);
     if (has && profile.needs.length === 1) return;
@@ -26,8 +26,8 @@ export function ProfilePanel({ profile, onChange, action }: { profile: LearnerPr
   ].filter(Boolean);
 
   return (
-    <div data-ui className="panel flex h-full flex-col p-5 sm:p-6">
-      <h3 className="text-xl">Your student</h3>
+    <section aria-labelledby="student-heading" className="border-t border-rule px-4 py-6 sm:px-6">
+      <h2 id="student-heading" className="text-xl font-semibold">Your student</h2>
 
       <fieldset className="mt-5">
         <legend className="text-sm font-semibold text-ink-2">What does this student need? <span className="font-normal text-ink-3">(pick one or more)</span></legend>
@@ -40,28 +40,27 @@ export function ProfilePanel({ profile, onChange, action }: { profile: LearnerPr
                 type="button"
                 aria-pressed={on}
                 onClick={() => toggleNeed(n)}
-                className={cn(`need-${n}`, "option min-h-[4.5rem] flex-col items-start gap-1 px-3.5 py-3", on && "border-[color:var(--need)] bg-[color:var(--need-soft)]")}
+                className="option min-h-12 items-center px-3 py-2"
               >
-                <span className="flex w-full items-start gap-2 text-base leading-tight font-semibold">
-                  <span aria-hidden className="mt-[0.4em] size-2 shrink-0 rounded-full bg-[color:var(--need)]" />
+                <span className="flex w-full items-center justify-between gap-2 text-base leading-tight font-semibold">
                   {NEEDS[n].label}
                   {/* A square box, because more than one need can be picked. */}
-                  <span className={cn("ml-auto grid size-5 shrink-0 place-items-center rounded-[5px] border-2", on ? "border-[color:var(--need)] bg-[color:var(--need)] text-[color:var(--on-need)]" : "border-rule-strong")} aria-hidden>
+                  <span className={cn("grid size-5 shrink-0 place-items-center rounded-[5px] border-2", on ? "border-ink bg-ink text-paper" : "border-rule-strong")} aria-hidden>
                     {on && <Check className="size-3.5" strokeWidth={3.5} />}
                   </span>
                 </span>
-                <span className="text-xs leading-snug text-ink-2">{NEEDS[n].tagline}</span>
               </button>
             );
           })}
         </div>
+        <p className="mt-2 text-sm text-ink-2">{profile.needs.map((n) => NEEDS[n].tagline).join(" ")}</p>
       </fieldset>
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
+      <div className="mt-5 grid grid-cols-2 gap-3">
         <label className="text-sm font-semibold text-ink-2">
           Grade
           <select className="field mt-2" value={profile.grade ?? ""} onChange={(e) => onChange({ ...profile, grade: e.target.value || undefined })}>
-            <option value="">Same as the assignment</option>
+            <option value="">As written</option>
             {GRADES.map((g) => (
               <option key={g} value={g}>
                 Grade {g}
@@ -70,7 +69,7 @@ export function ProfilePanel({ profile, onChange, action }: { profile: LearnerPr
           </select>
         </label>
         <label className="text-sm font-semibold text-ink-2">
-          Language for the student
+          Language
           <select className="field mt-2" value={profile.language} onChange={(e) => onChange({ ...profile, language: e.target.value as LearnerProfile["language"] })}>
             {LANGUAGES.map((l) => (
               <option key={l.value} value={l.value}>
@@ -117,7 +116,7 @@ export function ProfilePanel({ profile, onChange, action }: { profile: LearnerPr
 
           <fieldset className="mt-4">
             <legend className="text-sm font-semibold text-ink-2">What should the student learn?</legend>
-            <div className="mt-1.5 grid gap-2 sm:grid-cols-2" role="radiogroup">
+            <div className="mt-1.5 grid gap-2" role="radiogroup">
               {(
                 [
                   ["accommodate", "The same as everyone (best)", "Same learning goals. Only the way in changes."],
@@ -147,8 +146,7 @@ export function ProfilePanel({ profile, onChange, action }: { profile: LearnerPr
           </label>
         </div>
       </details>
-      {action}
-    </div>
+    </section>
   );
 }
 

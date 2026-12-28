@@ -1,41 +1,48 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Languages, RotateCcw, Wand2 } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useMotion } from "@/components/motion/motion-provider";
 import { requestAdaptation } from "@/lib/adapt/client";
 import type { CreateRequest, CreateResult } from "@/lib/adapt/create";
-import { LANGUAGES, NEEDS, defaultProfile } from "@/lib/adapt/profile";
+import { MAX_SOURCE } from "@/lib/adapt/limits";
+import { NEEDS, defaultProfile } from "@/lib/adapt/profile";
 import { SAMPLES } from "@/lib/adapt/samples";
-import { NEED_IDS, type AdaptResult, type LearnerProfile, type NeedId, type OutputLanguage } from "@/lib/adapt/types";
-import { OPEN_IN_STUDIO, type OpenInStudioDetail } from "@/lib/events";
-import { cn } from "@/lib/utils";
+import type { AdaptResult, LearnerProfile, NeedId } from "@/lib/adapt/types";
 import { CompareAll } from "./compare-all";
 import { ProfilePanel } from "./profile-panel";
-import { MetricsStrip, PrintCopy, ResultActions, ResultTabs, SourceBadge, TeacherPanel, type ResultTab } from "./result-panel";
+import { PrintCopy, ResultActions, ResultSummary, ResultTabs, TeacherPanel, type ResultTab } from "./result-panel";
 import { SourcePanel } from "./source-panel";
 import { StudentView } from "./student-view";
-import { TransformView } from "./transform-view";
+import { OriginalPane, TransformView } from "./transform-view";
+import { useDraft } from "./use-draft";
 import { WhyPanel } from "./why-panel";
 
-export function Studio() {
+/**
+ * The workspace: the assignment and the student on the left, the document on the right. On wide
+ * screens it fills the window and each side scrolls on its own; on phones it is one column.
+ */
+export function Studio({ initialNeed }: { initialNeed?: NeedId }) {
   const { scrollToEl } = useMotion();
   const [source, setSource] = useState(SAMPLES[0].text);
-  const [profile, setProfile] = useState<LearnerProfile>(defaultProfile("dyslexia"));
+  const [profile, setProfile] = useState<LearnerProfile>(() => defaultProfile(initialNeed ?? "dyslexia"));
   const [result, setResult] = useState<AdaptResult | null>(null);
   const [ran, setRan] = useState<{ source: string; profile: LearnerProfile } | null>(null);
   const [loading, setLoading] = useState(false);
-  const [liveBusy, setLiveBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<ResultTab>("transform");
-  const [comparing, setComparing] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
 
   const run = useCallback(
-    async (src: string, prof: LearnerProfile, opts: { live?: boolean; scroll?: boolean } = {}) => {
+    async (src: string, prof: LearnerProfile, opts: { live?: boolean } = {}) => {
       if (!src.trim()) {
         setError("First, add an assignment. Paste it, upload a file, or pick a sample.");
+        return;
+      }
+      const over = src.trim().length - MAX_SOURCE;
+      if (over > 0) {
+        setError(`Your assignment is ${over.toLocaleString("en-US")} characters too long. Take out a part and adapt it on its own.`);
         return;
       }
       abortRef.current?.abort();
@@ -45,15 +52,21 @@ export function Studio() {
       setLoading(true);
       setRan({ source: src, profile: prof });
       setTab("transform");
-      // Scroll once the result area has rendered, since it only takes space when there is a result.
-      if (opts.scroll) requestAnimationFrame(() => requestAnimationFrame(() => resultRef.current && scrollToEl(resultRef.current)));
+      // On wide screens the result has its own scroll area; on phones it sits below the settings.
+      requestAnimationFrame(() => {
+        const el = resultRef.current;
+        if (!el) return;
+        el.scrollTo({ top: 0 });
+        if (window.matchMedia("(max-width: 1023px)").matches) scrollToEl(el);
+      });
       try {
         const r = await requestAdaptation(src, prof, { signal: controller.signal, live: opts.live });
         if (controller.signal.aborted) return;
         setResult(r);
       } catch (e) {
         if (controller.signal.aborted) return;
-        setError(e instanceof Error ? e.message : "Something went wrong.");
+        setRan(null);
+        setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -61,171 +74,129 @@ export function Studio() {
     [scrollToEl],
   );
 
-  // The hero's "Open the … version" button: load its worksheet, pick that need, and show the result.
-  useEffect(() => {
-    const open = (e: Event) => {
-      const { need, compare } = (e as CustomEvent<OpenInStudioDetail>).detail;
-      const p = defaultProfile(need);
-      setComparing(!!compare);
-      setSource(SAMPLES[0].text);
-      setProfile(p);
-      void run(SAMPLES[0].text, p);
-      // Scroll once the new profile has rendered, since it changes the height above the result.
-      requestAnimationFrame(() => requestAnimationFrame(() => resultRef.current && scrollToEl(resultRef.current)));
-    };
-    window.addEventListener(OPEN_IN_STUDIO, open);
-    return () => window.removeEventListener(OPEN_IN_STUDIO, open);
-  }, [run, scrollToEl]);
+  // What was open in this tab before; otherwise, coming from "Open this version", that version right away.
+  // Looking at a sample from the home page, until the teacher puts in a text of their own.
+  const [visiting, setVisiting] = useState(!!initialNeed);
+  const changeSource = (v: string) => {
+    setSource(v);
+    if (!visiting) return;
+    setVisiting(false);
+    // So a reload brings back their text, not the sample.
+    window.history.replaceState(null, "", "/studio");
+  };
+  useDraft(
+    { source, profile, ran: loading ? null : ran, result: loading ? null : result },
+    visiting,
+    (d) => {
+      setSource(d.source);
+      setProfile(d.profile);
+      if (d.ran && d.result) {
+        setRan(d.ran);
+        setResult(d.result);
+      }
+    },
+    () => {
+      if (initialNeed) void run(SAMPLES[0].text, defaultProfile(initialNeed));
+    },
+  );
+
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const stale = !!ran && !loading && (ran.source !== source || JSON.stringify(ran.profile) !== JSON.stringify(profile));
-  const shown = ran && result ? result : null;
-  const viewProfile = ran?.profile ?? profile;
-  const viewSource = ran?.source ?? source;
-
-  const quickSwitch = (n: NeedId) => {
-    const p = { ...defaultProfile(n), grade: profile.grade, language: profile.language };
-    setProfile(p);
-    void run(source, p);
-  };
-
-  const switchLanguage = (language: OutputLanguage) => {
-    const p = { ...viewProfile, language };
-    setProfile(p);
-    void run(viewSource, p);
-  };
+  const shown = ran && !loading ? result : null;
 
   // A new assignment from "Create one with AI": load it, match the grade, and adapt it right away.
   // A starter outline (no AI) needs the teacher's reading first, so it waits for the Adapt button.
   const onCreated = (r: CreateResult, req: CreateRequest) => {
     const p = { ...profile, grade: req.grade };
-    setSource(r.text);
+    changeSource(r.text);
     setProfile(p);
-    setComparing(false);
-    if (r.source === "ai") void run(r.text, p, { scroll: true });
+    setError(null);
+    if (r.source === "ai") void run(r.text, p);
+  };
+
+  const openVersion = (need: NeedId) => {
+    if (!ran) return;
+    const p = { ...defaultProfile(need), grade: ran.profile.grade, language: ran.profile.language };
+    setProfile(p);
+    void run(ran.source, p);
   };
 
   const needLabel = profile.needs.map((n) => NEEDS[n].label).join(" + ");
-  const untranslated = shown && shown.source !== "ai" && viewProfile.language !== "english";
 
   return (
-    <section id="studio" aria-labelledby="studio-heading" className="relative py-16 sm:py-20">
-      <div className="container-page">
-        <div className="grid gap-x-10 gap-y-6 lg:grid-cols-12 lg:items-end">
-          <h2 id="studio-heading" className="t-head lg:col-span-5">
-            Try it
-          </h2>
-          <p className="max-w-[46ch] text-ink-2 lg:col-span-7">
-            Bring an assignment or have AI write one, pick your student, and see the new version, what changed, and why.
-          </p>
-        </div>
+    <div id="studio" className="lg:grid lg:h-[calc(100dvh-4rem)] lg:grid-cols-[25rem_minmax(0,1fr)] xl:grid-cols-[27rem_minmax(0,1fr)]">
+      <h1 className="sr-only">Adapt an assignment</h1>
 
-        <div className="mt-10 grid gap-4 lg:grid-cols-2">
-          <SourcePanel value={source} onChange={setSource} onCreated={onCreated} />
-          {/* The action closes the student panel: it uses everything set above it. */}
-          <ProfilePanel
-            profile={profile}
-            onChange={setProfile}
-            action={
-              <div className="mt-auto pt-6">
-                <button type="button" className="btn btn-brand min-h-[3.75rem] w-full text-lg [--cut:1.2rem]" onClick={() => void run(source, profile, { scroll: true })} disabled={loading}>
-                  <Wand2 className="size-5" aria-hidden />
-                  {loading ? "Adapting…" : `Adapt for ${needLabel}`}
-                  <ArrowRight className="size-4" aria-hidden />
-                </button>
-                {stale && <p className="mt-3 text-center text-sm font-semibold text-warn">You made changes. Click the button again to update.</p>}
-                {error && (
-                  <p role="alert" className="mt-3 rounded-md bg-warn-soft px-4 py-3 text-center font-semibold text-warn">
-                    {error}
-                  </p>
-                )}
-              </div>
-            }
+      <div className="no-print flex min-h-0 flex-col bg-surface lg:border-r lg:border-rule">
+        <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
+          <SourcePanel
+            value={source}
+            onChange={(v) => {
+              changeSource(v);
+              setError(null);
+            }}
+            onCreated={onCreated}
           />
+          <ProfilePanel profile={profile} onChange={setProfile} />
         </div>
-
-        <div ref={resultRef} className={cn("scroll-mt-24 space-y-5", ran && "mt-14")} aria-live="polite" aria-busy={loading}>
-          {ran && (
-            <>
-              <div data-ui className="space-y-5">
-              <div className="flex flex-wrap items-end justify-between gap-4">
-                <div>
-                  <h3 className="text-2xl sm:text-3xl">{shown && !loading ? "Here’s the new version" : "Making the new version…"}</h3>
-                  {shown && !loading && <div className="mt-2"><SourceBadge result={shown} liveBusy={liveBusy} onRunLive={async () => { setLiveBusy(true); await run(viewSource, viewProfile, { live: true }); setLiveBusy(false); }} /></div>}
-                </div>
-                {shown && !loading && <ResultActions result={shown} />}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-ink-2">Show it for:</span>
-                {NEED_IDS.map((n) => {
-                  const on = viewProfile.needs.length === 1 && viewProfile.needs[0] === n;
-                  return (
-                    <button
-                      key={n}
-                      type="button"
-                      aria-pressed={on}
-                      disabled={loading}
-                      onClick={() => quickSwitch(n)}
-                      className={cn(`need-${n}`, "chip", on ? "border-[color:var(--need)] bg-[color:var(--need-soft)]" : "text-ink-2")}
-                    >
-                      <span aria-hidden className="size-2 shrink-0 rounded-full bg-[color:var(--need)]" />
-                      {NEEDS[n].label}
-                    </button>
-                  );
-                })}
-              </div>
-              <label className="flex items-center gap-2">
-                <Languages className="size-4 text-ink-2" aria-hidden />
-                <span className="font-semibold text-ink-2">Language:</span>
-                <select className="field !w-auto !py-1.5" value={viewProfile.language} disabled={loading} onChange={(e) => switchLanguage(e.target.value as OutputLanguage)}>
-                  {LANGUAGES.map((l) => (
-                    <option key={l.value} value={l.value}>
-                      {l.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              </div>
-              {untranslated && (
-                <p className="-mt-2 text-sm font-semibold text-warn">
-                  {viewProfile.language === "simple-english" ? "Simpler English needs AI, which isn’t available right now, so this version keeps the original wording." : "Translating needs AI, which isn’t available right now, so this version is in English."}
-                </p>
-              )}
-              </div>
-
-              {shown && !loading && <MetricsStrip result={shown} />}
-
-              <ResultTabs tab={tab} onTab={setTab} comparing={comparing} onCompare={() => setComparing((c) => !c)} />
-
-              <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-                {tab === "transform" || !shown || loading ? (
-                  <TransformView source={viewSource} profile={viewProfile} result={loading ? null : shown} loading={loading} />
-                ) : tab === "student" ? (
-                  <StudentView result={shown} />
-                ) : tab === "why" ? (
-                  <WhyPanel result={shown} />
-                ) : (
-                  <TeacherPanel result={shown} />
-                )}
-              </div>
-
-              {comparing && (
-                <div className="pt-6">
-                  <div data-ui className="mb-4 flex items-center justify-between gap-3">
-                    <h3 className="text-2xl">One lesson, four versions</h3>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setComparing(false)}>
-                      <RotateCcw className="size-4" aria-hidden /> Close comparison
-                    </button>
-                  </div>
-                  <CompareAll source={viewSource} base={viewProfile} />
-                </div>
-              )}
-              {shown && <PrintCopy result={shown} />}
-            </>
+        <div className="sticky bottom-0 z-10 border-t border-rule bg-surface p-4 sm:px-6">
+          {error && (
+            <p role="alert" className="mb-3 rounded-lg bg-warn-soft px-4 py-2.5 text-base text-warn">
+              {error}
+            </p>
           )}
+          {stale && (
+            <p className="mb-2 text-center text-sm text-ink-2" role="status">
+              You changed something. Update to see it.
+            </p>
+          )}
+          <button type="button" className="btn btn-brand min-h-14 w-full whitespace-normal text-lg" onClick={() => void run(source, profile)} disabled={loading}>
+            {loading ? "Adapting…" : `${stale ? "Update" : "Adapt"} for ${needLabel}`}
+            {!loading && <ArrowRight className="size-4 shrink-0" aria-hidden />}
+          </button>
         </div>
       </div>
-    </section>
+
+      <div ref={resultRef} className="@container min-h-0 scroll-mt-20 lg:overflow-y-auto" aria-busy={loading}>
+        <p className="sr-only" role="status">
+          {loading ? "Making the new version" : shown ? "The new version is ready" : ""}
+        </p>
+        {!ran ? (
+          <div className="mx-auto hidden h-full max-w-[52rem] p-8 lg:block">
+            <OriginalPane source={source} title="Your assignment" need={profile.needs[0]} className="h-full" />
+          </div>
+        ) : (
+          <div className="flex min-h-full flex-col gap-4 p-4 sm:p-6 ">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <ResultTabs tab={tab} onTab={setTab} disabled={!shown} />
+              {shown && <ResultActions result={shown} />}
+            </div>
+            {shown && <ResultSummary result={shown} onRunLive={() => void run(ran.source, ran.profile, { live: true })} />}
+
+            {/* Stays on the page once there is a result, so ticks and filled-in blanks survive a look at another tab. */}
+            {shown && (
+              <div role="tabpanel" id="panel-student" aria-labelledby="tab-student" hidden={tab !== "student"} className="min-h-0 flex-1">
+                <StudentView key={shown.generatedAt} result={shown} open={tab === "student"} />
+              </div>
+            )}
+            {(tab !== "student" || !shown) && (
+            <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="min-h-0 flex-1">
+              {tab === "transform" || !shown ? (
+                <TransformView source={ran.source} profile={ran.profile} result={shown} loading={loading} />
+              ) : tab === "why" ? (
+                <WhyPanel result={shown} />
+              ) : tab === "teacher" ? (
+                <TeacherPanel result={shown} />
+              ) : (
+                <CompareAll source={ran.source} base={ran.profile} onOpen={openVersion} />
+              )}
+            </div>
+            )}
+            {shown && <PrintCopy result={shown} />}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

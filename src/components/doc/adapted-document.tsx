@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useState } from "react";
 import { Lightbulb, Timer } from "lucide-react";
+import { answerLines, questionName } from "@/lib/adapt/label";
 import { languageAttrs } from "@/lib/adapt/profile";
 import type { AdaptedAssignment, Block, NeedId, OutputLanguage, Section } from "@/lib/adapt/types";
 import { cn } from "@/lib/utils";
@@ -156,7 +157,7 @@ function SectionView({
                 activeBlock === key && "bg-mark shadow-[0_0_0_6px_var(--mark)]",
               )}
             >
-              <BlockView block={b} k={key} compact={compact} interactive={interactive} checked={checked} toggle={toggle} directionNo={dirNos[bi]} />
+              <BlockView block={b} k={key} compact={compact} interactive={interactive} checked={checked} toggle={toggle} directionNo={dirNos[bi]} next={section.blocks[bi + 1]} />
             </div>
           );
         })}
@@ -173,6 +174,7 @@ function BlockView({
   checked,
   toggle,
   directionNo,
+  next,
 }: {
   block: Block;
   k: string;
@@ -181,6 +183,7 @@ function BlockView({
   checked: Record<string, boolean>;
   toggle: (k: string) => void;
   directionNo: number;
+  next?: Block;
 }) {
   switch (b.type) {
     case "text":
@@ -229,7 +232,7 @@ function BlockView({
         </div>
       );
     case "question":
-      return <QuestionView block={b} compact={compact} />;
+      return <QuestionView block={b} compact={compact} lines={answerLines(b, next)} />;
     case "checklist":
     case "expectations":
       if (b.type === "expectations") {
@@ -322,17 +325,17 @@ function BlockView({
   }
 }
 
-function QuestionView({ block: b, compact }: { block: Block; compact: boolean }) {
+function QuestionView({ block: b, compact, lines }: { block: Block; compact: boolean; lines: number }) {
   const s = b.supports;
   return (
     <div className={cn("rounded-xl border border-rule bg-sheet", compact ? "p-3" : "p-4 sm:p-5")}>
       <div className="flex items-start gap-3">
-        <span className="grid size-8 shrink-0 place-items-center rounded-lg border-2 border-ink text-base font-bold" aria-hidden>
+        <span className="grid h-8 min-w-8 shrink-0 place-items-center rounded-lg border-2 border-ink px-1 text-base font-bold" aria-hidden>
           {b.number ?? "?"}
         </span>
         <div className="min-w-0 flex-1">
           <p className="font-semibold">
-            <span className="sr-only">Question {b.number}: </span>
+            <span className="sr-only">{questionName(b.number)}: </span>
             <RichText text={b.text ?? ""} />
           </p>
           {b.items && b.items.length > 0 && (
@@ -410,7 +413,7 @@ function QuestionView({ block: b, compact }: { block: Block; compact: boolean })
           )}
         </div>
       )}
-      {!compact && <div className="answer-lines mt-4 hidden h-24 ruled print:block" aria-hidden />}
+      {!compact && lines > 0 && <div className="answer-lines mt-4 hidden ruled print:block" style={{ height: `${lines * 2}rem` }} aria-hidden />}
     </div>
   );
 }

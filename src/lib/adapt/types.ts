@@ -159,6 +159,8 @@ export interface FidelityReport {
   /** Questions present but with much of the original content missing (English only) */
   altered: string[];
   choicesPreserved: boolean;
+  /** Lines of the original that can't be found in the new version, however they were read. */
+  unsure: string[];
   vocabularyKept: string[];
   vocabularyDropped: string[];
   passed: boolean;
@@ -171,7 +173,9 @@ export type FallbackReason =
   | "quota_exceeded"
   | "rate_limited"
   | "api_error"
-  | "invalid_output";
+  | "invalid_output"
+  | "server_error"
+  | "unreachable";
 
 export interface AdaptResult {
   assignment: AdaptedAssignment;

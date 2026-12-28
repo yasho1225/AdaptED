@@ -1,0 +1,11 @@
+Planets
+
+Planet | Moons | Day length
+Mars | 2 | 24.6 hours
+Jupiter | 95 | 9.9 hours
+Earth | 1 | 24 hours
+
+1. Which planet has the longest day?
+2. How many more moons does Jupiter have than Mars?
+3. Round 3,472 to the nearest hundred.
+4. Which is greater, -3 or -7?

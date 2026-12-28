@@ -1,14 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Download, Info, LayoutGrid, Printer, Sparkles } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Download, Sparkles } from "lucide-react";
 import { AdaptedDocument } from "@/components/doc/adapted-document";
 import { NEEDS, writtenIn } from "@/lib/adapt/profile";
 import type { AdaptResult, FallbackReason } from "@/lib/adapt/types";
 import { PDF_UNSUPPORTED_LANGUAGES, assignmentToPlainText, downloadAdaptedPdf } from "@/lib/export-pdf";
 import { cn } from "@/lib/utils";
 
-export type ResultTab = "transform" | "student" | "why" | "teacher";
+export type ResultTab = "transform" | "student" | "why" | "teacher" | "compare";
 
 const REASONS: Record<FallbackReason, string> = {
   no_api_key: "AI isn’t set up on this server",
@@ -16,84 +17,79 @@ const REASONS: Record<FallbackReason, string> = {
   rate_limited: "the AI is busy right now",
   api_error: "the AI had a problem",
   invalid_output: "the AI’s answer didn’t pass AdaptED’s checks",
+  server_error: "AdaptED’s server had a problem",
+  unreachable: "AdaptED’s server couldn’t be reached",
 };
 
-export function SourceBadge({ result, onRunLive, liveBusy }: { result: AdaptResult; onRunLive?: () => void; liveBusy?: boolean }) {
-  if (result.source === "ai") {
-    return (
-      <p className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 font-bold text-brand-ink">
-          <Sparkles className="size-4" aria-hidden /> Made just now by AI{result.model ? ` · ${result.model}` : ""}
-        </span>
-        <span className="text-ink-3">Read it over before you share it.</span>
-      </p>
-    );
-  }
-  if (result.source === "curated") {
-    return (
-      <p className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-paper-2 px-3 py-1 font-bold text-ink-2">Pre-made example · not made just now</span>
-        {onRunLive && (
-          <button type="button" onClick={onRunLive} disabled={liveBusy} className="btn btn-ghost btn-sm">
-            <Sparkles className="size-4" aria-hidden /> {liveBusy ? "Making it…" : "Make it with AI now"}
+/** One quiet line: where this version came from, and what AdaptED's own code measured. */
+export function ResultSummary({ result, onRunLive }: { result: AdaptResult; onRunLive: () => void }) {
+  const { before, after } = result.metrics;
+  const f = result.fidelity;
+  const origin =
+    result.source === "ai"
+      ? "Made just now by AI. Read it over before you share it."
+      : result.source === "curated"
+        ? "Pre-made example, not made just now."
+        : `Made without AI, because ${REASONS[result.fallbackReason ?? "api_error"]}. ${result.profile.supports.length ? "The help is added, but the wording stays close to the original. Compare the two before you share it." : "No kinds of help are turned on, so it is close to the original."}`;
+  return (
+    <div className="space-y-1.5 text-base text-ink-2">
+      <dl className="flex flex-wrap gap-x-6 gap-y-1">
+        <Metric label="Questions kept">
+          {!f.originalQuestions ? "none found" : f.unsure.length ? `${f.matchedQuestions} found, please check` : `${f.matchedQuestions} of ${f.originalQuestions}`}
+          {f.restored.length > 0 && <span className="font-normal text-warn"> ({f.restored.length} put back word for word)</span>}
+        </Metric>
+        <Metric label="Words per sentence">
+          <Change from={before.avgSentenceLength} to={after.avgSentenceLength} />
+        </Metric>
+        <Metric label="Reading level, about grade">
+          <Change from={before.gradeLevel} to={after.gradeLevel} />
+        </Metric>
+      </dl>
+      <p className="flex flex-wrap items-center gap-x-3 text-sm text-ink-3">
+        <span>{origin}</span>
+        {result.source !== "ai" && result.fallbackReason !== "no_api_key" && (
+          <button type="button" onClick={onRunLive} className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-ink underline decoration-ink-3 underline-offset-[0.2em] hover:decoration-ink lg:min-h-9">
+            <Sparkles className="size-3.5" aria-hidden /> {result.source === "curated" ? "Make it with AI now" : "Try AI again"}
           </button>
         )}
       </p>
-    );
-  }
-  return (
-    <p className="flex flex-wrap items-center gap-2 text-sm">
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-warn-soft px-3 py-1 font-bold text-warn">
-        <Info className="size-4" aria-hidden /> Made without AI
-      </span>
-      <span className="text-ink-3">AI wasn&apos;t used because {REASONS[result.fallbackReason ?? "api_error"]}. The help you picked is added, but the wording stays close to the original.</span>
-    </p>
-  );
-}
-
-/** Hand-drawn check that strokes itself in once: a small moment of relief when nothing was lost. */
-function CheckMark() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-6 shrink-0 self-center text-ok" aria-hidden>
-      <circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.35" />
-      <path d="M7 12.5l3.2 3.2L17.2 8.6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function Metric({ label, before, after, decimals = 0, suffix, note, done }: { label: string; before?: number; after: number; decimals?: number; suffix?: string; note?: string; done?: boolean }) {
-  return (
-    <div className="min-w-0 bg-paper px-4 py-4 sm:px-5">
-      <dt className="text-sm font-bold text-ink-2">{label}</dt>
-      <dd className="tnum mt-1 flex items-baseline gap-2 tnum text-xl font-bold">
-        {before !== undefined && (
-          <>
-            <span className="text-ink-3 line-through decoration-1">{before.toFixed(decimals)}</span>
-            <span className="font-sans text-base text-ink-3" aria-label="changed to">
-              →
-            </span>
-          </>
-        )}
-        <span>{after.toFixed(decimals)}</span>
-        {suffix && <span className="font-sans text-sm font-bold text-ink-2">{suffix}</span>}
-        {done && <CheckMark />}
-      </dd>
-      {note && <dd className="mt-0.5 text-sm text-ink-3">{note}</dd>}
+      {f.unsure.length > 0 && (
+        <div className="rounded-lg bg-warn-soft px-4 py-3 text-base text-warn">
+          <p className="font-semibold">{f.unsure.length > 2 && f.unsure.length * 2 > f.matchedQuestions ? "AdaptED couldn’t read this layout well. Please compare the whole page with your original. These lines may be missing or mixed up:" : f.unsure.length === 1 ? "One line of your original may be missing or mixed up. Please check it:" : `${f.unsure.length} lines of your original may be missing or mixed up. Please check them:`}</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {f.unsure.slice(0, 5).map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+          {f.unsure.length > 5 && <p className="mt-1">And {f.unsure.length - 5} more.</p>}
+        </div>
+      )}
+      {result.notices.map((n) => (
+        <p key={n} className="text-sm text-warn">
+          {n}
+        </p>
+      ))}
     </div>
   );
 }
 
-/** A ledger of measured before/after values (computed by code, not claimed by the AI). */
-export function MetricsStrip({ result }: { result: AdaptResult }) {
-  const { before, after } = result.metrics;
-  const f = result.fidelity;
+function Metric({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <dl data-ui className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-rule lg:grid-cols-4">
-      <Metric label="Reading level (grade)" before={before.gradeLevel} after={after.gradeLevel} decimals={1} note="An estimate" />
-      <Metric label="Words per sentence" before={before.avgSentenceLength} after={after.avgSentenceLength} decimals={1} note="On average" />
-      <Metric label="Questions kept" done={f.originalQuestions > 0 && f.missing.length === 0 && f.restored.length === 0} after={f.matchedQuestions} suffix={`of ${f.originalQuestions}`} note={f.restored.length ? `${f.restored.length} put back word for word` : "Checked by AdaptED"} />
-      <Metric label="Changes" after={result.assignment.changes.length} suffix="each with a reason" note="See “What changed”" />
-    </dl>
+    <div className="flex gap-1.5">
+      <dt>{label}:</dt>
+      <dd className="tnum font-semibold text-ink">{children}</dd>
+    </div>
+  );
+}
+
+/** Only shown as a change when it is one: rounding both to the same number says "stayed the same". */
+function Change({ from, to }: { from: number; to: number }) {
+  if (from.toFixed(1) === to.toFixed(1)) return <>{to.toFixed(1)}, same as before</>;
+  return (
+    <>
+      {from.toFixed(1)} <span aria-hidden>→</span>
+      <span className="sr-only">to</span> {to.toFixed(1)}
+    </>
   );
 }
 
@@ -102,11 +98,11 @@ export function ResultActions({ result }: { result: AdaptResult }) {
   const [busy, setBusy] = useState(false);
   const printOnly = PDF_UNSUPPORTED_LANGUAGES.has(result.profile.language);
   return (
-    <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+    <div className="flex flex-wrap gap-2">
       {!printOnly && (
         <button
           type="button"
-          className="btn btn-primary btn-sm col-span-2"
+          className="btn btn-primary btn-sm"
           disabled={busy}
           onClick={async () => {
             setBusy(true);
@@ -121,7 +117,7 @@ export function ResultActions({ result }: { result: AdaptResult }) {
         </button>
       )}
       <button type="button" className={cn("btn btn-sm", printOnly ? "btn-primary" : "btn-ghost")} onClick={() => window.print()}>
-        <Printer className="size-4" aria-hidden /> {printOnly ? "Print / save as PDF" : "Print"}
+        {printOnly ? "Print / save as PDF" : "Print"}
       </button>
       <button
         type="button"
@@ -136,7 +132,7 @@ export function ResultActions({ result }: { result: AdaptResult }) {
           }
         }}
       >
-        <Copy className="size-4" aria-hidden /> {copied ? "Copied!" : "Copy text"}
+        {copied ? "Copied" : "Copy text"}
       </button>
       <span className="sr-only" role="status">
         {copied ? "Copied to clipboard" : ""}
@@ -148,9 +144,9 @@ export function ResultActions({ result }: { result: AdaptResult }) {
 export function TeacherPanel({ result }: { result: AdaptResult }) {
   const p = result.profile;
   return (
-    <div className="grid gap-5 md:grid-cols-2">
+    <div className="grid gap-5 @3xl:grid-cols-2">
       <div data-ui className="panel p-6">
-        <h4 className="font-sans text-base font-bold">Tips for giving this to your student</h4>
+        <h3 className="font-sans text-base font-bold">Tips for giving this to your student</h3>
         {result.assignment.teacherNotes.length ? (
           <ul className="mt-3 space-y-3">
             {result.assignment.teacherNotes.map((n, i) => (
@@ -163,16 +159,17 @@ export function TeacherPanel({ result }: { result: AdaptResult }) {
         ) : (
           <p className="mt-2 text-ink-2">No special tips for this version.</p>
         )}
-        {result.notices.length > 0 && (
-          <ul className="mt-4 space-y-1 text-sm text-warn">
-            {result.notices.map((n, i) => (
-              <li key={i}>{n}</li>
-            ))}
-          </ul>
+        {!PDF_UNSUPPORTED_LANGUAGES.has(p.language) && (
+          <div className="mt-5 border-t border-rule pt-4">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void downloadAdaptedPdf(result, "teacher")}>
+              <Download className="size-4" aria-hidden /> Download the teacher page
+            </button>
+            <p className="mt-2 text-sm text-ink-3">These tips and every change, for your own files. The student’s PDF never names what the student needs help with.</p>
+          </div>
         )}
       </div>
       <div data-ui className="panel p-6">
-        <h4 className="font-sans text-base font-bold">About this student</h4>
+        <h3 className="font-sans text-base font-bold">About this student</h3>
         <dl className="mt-3 space-y-2 text-[0.95rem]">
           <div>
             <dt className="text-sm text-ink-3">Needs help with</dt>
@@ -195,52 +192,51 @@ export function TeacherPanel({ result }: { result: AdaptResult }) {
   );
 }
 
-export function ResultTabs({ tab, onTab, onCompare, comparing }: { tab: ResultTab; onTab: (t: ResultTab) => void; onCompare: () => void; comparing: boolean }) {
-  const tabs: [ResultTab, string][] = [
-    ["transform", "Before and after"],
-    ["student", "Student view"],
-    ["why", "What changed"],
-    ["teacher", "Teacher notes"],
-  ];
+const TABS: [ResultTab, string][] = [
+  ["transform", "Before and after"],
+  ["student", "Student view"],
+  ["why", "What changed"],
+  ["teacher", "Teacher notes"],
+  ["compare", "All four"],
+];
+
+export function ResultTabs({ tab, onTab, disabled }: { tab: ResultTab; onTab: (t: ResultTab) => void; disabled: boolean }) {
   return (
-    <div data-ui className="flex flex-wrap items-center justify-between gap-3">
-      <div role="tablist" aria-label="Result views" className="grid w-full grid-cols-2 gap-1 rounded-xl bg-paper-2 p-1 sm:inline-flex sm:w-auto">
-        {tabs.map(([id, label]) => (
-          <button
-            key={id}
-            role="tab"
-            id={`tab-${id}`}
-            aria-selected={tab === id}
-            aria-controls={`panel-${id}`}
-            tabIndex={tab === id ? 0 : -1}
-            className="tab"
-            onClick={() => onTab(id)}
-            onKeyDown={(e) => {
-              const i = tabs.findIndex(([t]) => t === tab);
-              if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-                e.preventDefault();
-                const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length][0];
-                onTab(next);
-                document.getElementById(`tab-${next}`)?.focus();
-              }
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <button type="button" className={cn("btn btn-sm", comparing ? "btn-primary" : "btn-ghost")} aria-pressed={comparing} onClick={onCompare}>
-        <LayoutGrid className="size-4" aria-hidden /> Compare all four
-      </button>
+    <div role="tablist" aria-label="Result views" className="flex min-w-0 flex-wrap gap-1">
+      {TABS.map(([id, label], i) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          id={`tab-${id}`}
+          aria-selected={tab === id}
+          aria-controls={`panel-${id}`}
+          tabIndex={tab === id ? 0 : -1}
+          disabled={disabled && tab !== id}
+          className="tab @max-3xl:!px-2"
+          onClick={() => onTab(id)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+              e.preventDefault();
+              const next = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length][0];
+              onTab(next);
+              document.getElementById(`tab-${next}`)?.focus();
+            }
+          }}
+        >
+          {label}
+        </button>
+      ))}
     </div>
   );
 }
 
-/** Hidden copy of the student document used by window.print(). */
+/** Hidden copy of the student document used by window.print(). It sits on the body, outside the scrolling panes, so every page prints. */
 export function PrintCopy({ result }: { result: AdaptResult }) {
-  return (
+  return createPortal(
     <div id="print-root" className="on-paper hidden print:block" aria-hidden>
       <AdaptedDocument assignment={result.assignment} need={result.profile.needs[0]} needs={result.profile.needs} headingLevel={3} language={writtenIn(result)} />
-    </div>
+    </div>,
+    document.body,
   );
 }

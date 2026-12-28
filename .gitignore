@@ -45,3 +45,6 @@ eval-output/
 # design tooling output
 .taste-skill/
 .playwright-cli/
+
+# python (tools/crumple)
+__pycache__/

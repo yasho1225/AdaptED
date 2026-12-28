@@ -153,12 +153,12 @@ export const GEMINI_RESPONSE_SCHEMA = {
               type: "object",
               properties: {
                 type: { type: "string", enum: [...BLOCK_TYPES] },
-                text: { type: "string" },
+                text: { type: "string", description: "The words the student reads. REQUIRED for question blocks: the full question goes here, never in items." },
                 term: { type: "string" },
                 syllables: { type: "string" },
                 definition: { type: "string" },
                 number: { type: "string", description: "For question blocks: the label of the ORIGINAL question (e.g. \"2\" or \"3b\")." },
-                items: { type: "array", items: { type: "string" } },
+                items: { type: "array", items: { type: "string" }, description: "List entries for checklist, expectations, notes, and example blocks. For a question: ONLY its multiple-choice answers, otherwise leave it out." },
                 supports: {
                   type: "object",
                   properties: {

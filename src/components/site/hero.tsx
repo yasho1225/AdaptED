@@ -1,216 +1,184 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useMemo, useRef, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { AdaptedDocument } from "@/components/doc/adapted-document";
-import { OriginalDocument, barrierRanges } from "@/components/doc/original-document";
-import { useMotion } from "@/components/motion/motion-provider";
+import { barrierRanges } from "@/components/doc/original-document";
 import { computeMetrics, detectBarriers, normalize, originalReadingText } from "@/lib/adapt/analyze";
 import { SCIENCE } from "@/lib/adapt/curated/science";
 import { checkFidelity, readingText } from "@/lib/adapt/fidelity";
 import { NEEDS } from "@/lib/adapt/profile";
 import { SAMPLES } from "@/lib/adapt/samples";
-import { NEED_IDS, type NeedId } from "@/lib/adapt/types";
-import { OPEN_IN_STUDIO, type OpenInStudioDetail } from "@/lib/events";
+import type { NeedId } from "@/lib/adapt/types";
+import { useMotion } from "@/components/motion/motion-provider";
 import { cn } from "@/lib/utils";
-import { tagTerms } from "./key-terms";
+import { frameUrl } from "./opening-frames";
+import { useOpening } from "./use-opening";
 
 type Version = "original" | NeedId;
-const VERSIONS: Version[] = ["original", ...NEED_IDS];
+/** The order the sheets are held in, with the original in the middle. */
+const HAND: Version[] = ["dyslexia", "adhd", "original", "apd", "autism"];
+const TABS: Version[] = ["original", "dyslexia", "adhd", "apd", "autism"];
 const SAMPLE = SAMPLES[0];
-const TITLE = SCIENCE.dyslexia.title;
 
-function Word({ i, children }: { i: number; children: React.ReactNode }) {
-  return (
-    <span className="hl-word" style={{ "--i": i } as React.CSSProperties}>
-      {children}
-    </span>
-  );
-}
+const label = (v: Version) => (v === "original" ? "Original" : NEEDS[v].label);
 
-function label(v: Version) {
-  return v === "original" ? "Original" : NEEDS[v].label;
-}
+/** Only the top of each sheet is ever on screen, so only the top is rendered. */
+const top = (n: NeedId) => ({ ...SCIENCE[n], sections: SCIENCE[n].sections.slice(0, 3) });
 
-/** A before/after number pair, read aloud as "9.6 to 6.9". */
-function Change({ from, to }: { from: number; to: number }) {
-  return (
-    <span className="tnum font-bold whitespace-nowrap text-ink">
-      {from.toFixed(1)} <span aria-hidden>→</span>
-      <span className="sr-only">to</span> {to.toFixed(1)}
-    </span>
-  );
+/** The worksheet as printed. It must match the rendered sheet line for line, so marks take no room. */
+function PrintedSheet({ marks }: { marks: { start: number; end: number }[] }) {
+  const text = normalize(SAMPLE.text).trim();
+  const pieces: React.ReactNode[] = [];
+  let cursor = 0;
+  marks.forEach((m, i) => {
+    pieces.push(
+      text.slice(cursor, m.start),
+      <mark key={m.start} className="print-mark" style={{ "--n": i / marks.length } as React.CSSProperties}>
+        {text.slice(m.start, m.end)}
+      </mark>,
+    );
+    cursor = m.end;
+  });
+  pieces.push(text.slice(cursor));
+  return <div className="print-page">{pieces}</div>;
 }
 
 /**
- * First viewport: the headline and one action top-left; a flat highlighter-yellow stage, its corner
- * cut on the chisel slant, carries the real worksheet in a dark app frame. Picking a version fades it
- * in and makes the key science words glow where they now sit (the vocabulary is kept, only the way
- * in changes), and the caption quotes what AdaptED's own code measured for that version: the same
- * numbers the studio shows.
+ * First screen: a crumpled worksheet that is smoothed out as the page is scrolled. Flat, it becomes the real
+ * thing: its barriers are marked, then it is dealt into its four versions, like a hand of cards.
+ * Picking a version brings that sheet to the front, and the line under the hand gives the numbers
+ * AdaptED's own code measured for it. Calm mode and very short screens start at the end, with nothing to scroll through.
  */
 export function Hero() {
-  const { calm } = useMotion();
+  const { flat } = useMotion();
+  const section = useRef<HTMLElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useOpening(section, canvas, flat);
   const [active, setActive] = useState<Version>("original");
-  // The version shown on load never animates: it is the page's largest paint.
-  const [switched, setSwitched] = useState(false);
-  const glowedFor = useRef<Version | null>(null);
-  const sheetRef = useRef<HTMLDivElement>(null);
-  const barriers = useMemo(() => {
-    const all = detectBarriers(SAMPLE.text);
-    return barrierRanges(normalize(SAMPLE.text).trim(), all).map((r) => all[r.index]);
-  }, []);
+  const marks = useMemo(() => barrierRanges(normalize(SAMPLE.text).trim(), detectBarriers(SAMPLE.text)), []);
 
-  // After a switch, the key words in the new version glow in place, in reading order. Once per
-  // switch: turning Calm mode off later doesn't replay it.
-  useLayoutEffect(() => {
-    if (!switched || glowedFor.current === active) return;
-    glowedFor.current = active;
-    const doc = sheetRef.current?.querySelector<HTMLElement>("[data-version]");
-    if (calm || !doc) return;
-    tagTerms(doc, TITLE).forEach((el, i) => {
-      el.style.setProperty("--i", String(i));
-      el.classList.add("key-term-glow");
-    });
-  }, [active, switched, calm]);
-
-  const choose = (v: Version) => {
-    if (v === active) return;
-    setSwitched(true);
-    setActive(v);
-  };
-
-  const openInStudio = (e: React.MouseEvent) => {
-    // The studio scrolls itself to the result, so the link's own jump to #studio is skipped.
-    e.preventDefault();
-    window.dispatchEvent(new CustomEvent<OpenInStudioDetail>(OPEN_IN_STUDIO, { detail: { need: active === "original" ? "dyslexia" : active } }));
-  };
-
-  // Measured lazily, for the version on screen only, so the first paint does no extra work.
   const readout = useMemo(() => {
     if (active === "original") return null;
-    const fidelity = checkFidelity(SAMPLE.text, SCIENCE[active]);
+    const f = checkFidelity(SAMPLE.text, SCIENCE[active]);
     return {
-      before: computeMetrics(originalReadingText(SAMPLE.text)),
-      after: computeMetrics(readingText(SCIENCE[active])),
-      kept: fidelity.matchedQuestions,
-      total: fidelity.originalQuestions,
+      before: computeMetrics(originalReadingText(SAMPLE.text)).avgSentenceLength,
+      after: computeMetrics(readingText(SCIENCE[active])).avgSentenceLength,
+      kept: f.matchedQuestions,
+      total: f.originalQuestions,
     };
   }, [active]);
 
-  const caption = (
-    <div aria-live="polite" className="max-w-[30rem] lg:min-h-[10.5rem]">
-      <p className="font-bold">The key words stay. The way in changes.</p>
-      {readout && active !== "original" ? (
-        <p className={cn(`need-${active}`, "mt-2 text-ink-2")}>
-          <span className="font-bold text-[color:var(--need)]">{NEEDS[active].label}:</span> reading level <Change from={readout.before.gradeLevel} to={readout.after.gradeLevel} />, words per sentence <Change from={readout.before.avgSentenceLength} to={readout.after.avgSentenceLength} />,{" "}
-          <span className="tnum font-bold text-ink">
-            {readout.kept} of {readout.total}
-          </span>{" "}
-          questions kept.
-        </p>
-      ) : (
-        <p className="mt-2 text-ink-2">
-          A grade {SAMPLE.grade} science worksheet, as written. <span className="mark font-semibold">Highlighted</span>: {barriers.length} things that could get in the way.
-        </p>
-      )}
-      {active === "original" ? (
-        <p className="mt-5 text-sm text-ink-3">Pick a version in the tabs to see what changes.</p>
-      ) : (
-        <a href="#studio" onClick={openInStudio} className="btn btn-ghost btn-sm mt-5">
-          Open the {label(active)} version <ArrowRight className="size-4" aria-hidden />
-        </a>
-      )}
-    </div>
-  );
+  /** Place in the hand: 0 is in front, the others go around it, two on each side. */
+  const place = (v: Version) => ((HAND.indexOf(v) - HAND.indexOf(active) + 7) % 5) - 2;
+
+  /** Keyboard users reach the hand before scrolling to it, so take them there. */
+  const showHand = () => {
+    const el = section.current;
+    if (flat || !el || el.dataset.stage === "dealt") return;
+    window.scrollTo({ top: el.offsetTop + el.offsetHeight - window.innerHeight, behavior: "instant" });
+  };
 
   return (
-    <section id="top" aria-labelledby="hero-heading" className="relative overflow-hidden">
-      <div className="container-page grid lg:min-h-[max(46rem,calc(100svh-4rem))] lg:grid-cols-[minmax(0,38fr)_minmax(0,62fr)] lg:grid-rows-[auto_1fr] lg:gap-x-10">
-        {/* Words rise out of their lines on first paint (pure CSS, so no flash before hydration); calm mode shows them still. */}
-        <div className="pt-12 sm:pt-16 lg:col-span-2 lg:pt-20">
+    <section ref={section} id="top" aria-labelledby="hero-heading" className="opening">
+      <div className="opening-stage">
+        <div className="opening-intro">
           <h1 id="hero-heading" className="t-display">
-            <span className="hl-line">
-              <Word i={0}>One</Word> <Word i={1}>lesson.</Word>
-            </span>{" "}
-            <span className="hl-line">
-              <Word i={2}>Every</Word> <Word i={3}>learner.</Word>
-            </span>
+            One lesson. <span className="block">Every learner.</span>
           </h1>
+          <p className="t-lead mt-5 max-w-[34ch] text-ink-2">Paste in any assignment and get a version your student can use, with the same goals.</p>
+          <Link href="/studio" className="btn btn-brand mt-7 px-6 text-lg">
+            Adapt an assignment <ArrowRight className="size-4" aria-hidden />
+          </Link>
         </div>
 
-        <div className="pt-8 pb-10 lg:pb-16">
-          <p className="hero-rise t-lead max-w-[34ch]">Paste in any assignment. Get a version your student can use, with the same goals and every change explained.</p>
-          <div className="hero-rise mt-8" style={{ "--i": 1 } as React.CSSProperties}>
-            <a href="#studio" className="btn btn-brand">
-              Try it now <ArrowRight className="size-4" aria-hidden />
-            </a>
-          </div>
-          <div className="hero-rise mt-10 hidden lg:block" style={{ "--i": 2 } as React.CSSProperties}>
-            {caption}
-          </div>
+        <div aria-hidden className="opening-paper">
+          {/* The first picture is in the page itself, so the sheet is there before any script runs. */}
+          <picture>
+            <source media="(max-width: 639px)" srcSet={frameUrl(0, true)} />
+            <img src={frameUrl(0)} alt="" width={1000} height={1250} fetchPriority="high" />
+          </picture>
+          <canvas ref={canvas} width={1000} height={1250} />
         </div>
 
-        {/* The stage: a flat yellow field cut on the chisel slant, bleeding off the right and bottom edges. */}
-        <div className="stage-in bleed-x relative mt-2 overflow-hidden lg:bleed-right lg:mt-8">
-          <div aria-hidden className="chisel-start absolute inset-0 bg-yellow [--cut:4.5rem] lg:[--cut:9rem]" />
-          {/* On large screens the worksheet is cropped by the section's bottom edge instead of setting its height. */}
-          <div className="stage-frame-in relative px-4 pt-4 sm:px-8 sm:pt-8 lg:absolute lg:inset-0 lg:pt-14 lg:pr-0 lg:pl-14">
-            {/* A dark app frame: the version tabs, with the selected one joined to the paper below it. */}
-            <div data-ui className="relative flex h-[30rem] w-full flex-col overflow-hidden rounded-t-xl bg-surface sm:h-[34rem] lg:h-[40rem] lg:max-w-[42rem]">
-              <div className="px-2 pt-2">
-                <div role="tablist" aria-label="Version of the worksheet" className="flex min-w-0 gap-1 overflow-x-auto">
-                  {VERSIONS.map((v) => {
-                    const on = v === active;
-                    return (
-                      <button
-                        key={v}
-                        role="tab"
-                        id={`hero-tab-${v}`}
-                        aria-selected={on}
-                        aria-controls="hero-sheet"
-                        tabIndex={on ? 0 : -1}
-                        onClick={() => choose(v)}
-                        onKeyDown={(e) => {
-                          const i = VERSIONS.indexOf(active);
-                          if (["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"].includes(e.key)) {
-                            e.preventDefault();
-                            const d = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1;
-                            const next = VERSIONS[(i + d + VERSIONS.length) % VERSIONS.length];
-                            choose(next);
-                            document.getElementById(`hero-tab-${next}`)?.focus();
-                          }
-                        }}
-                        className={cn(
-                          v !== "original" && `need-${v}`,
-                          "inline-flex min-h-11 shrink-0 items-center gap-2 rounded-t-lg px-3.5 text-sm font-semibold transition-[color] duration-200",
-                          on ? "bg-sheet text-sheet-ink" : "text-ink-2 hover:text-ink",
-                        )}
-                      >
-                        <span aria-hidden className={cn("size-2 shrink-0 rounded-full", v === "original" ? "bg-yellow" : "bg-[color:var(--need)]")} />
-                        {label(v)}
-                      </button>
-                    );
-                  })}
-                </div>
+        <p className="opening-count">
+          <b className="tnum">{marks.length} things</b> could stop a student here.
+        </p>
+
+        <div role="tablist" aria-label="Versions of the worksheet" className="opening-tabs" onFocus={showHand}>
+          {TABS.map((v, i) => (
+            <button
+              key={v}
+              type="button"
+              role="tab"
+              id={`hero-tab-${v}`}
+              aria-selected={v === active}
+              aria-controls="hero-sheet"
+              tabIndex={v === active ? 0 : -1}
+              onClick={() => setActive(v)}
+              onKeyDown={(e) => {
+                if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+                e.preventDefault();
+                const next = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
+                setActive(next);
+                document.getElementById(`hero-tab-${next}`)?.focus();
+              }}
+              className={cn(
+                "min-h-11 rounded-lg px-3 text-base transition-colors duration-200 sm:px-4",
+                v === active ? "bg-surface-3 font-semibold text-ink" : "text-ink-2 hover:text-ink",
+              )}
+            >
+              {label(v)}
+            </button>
+          ))}
+        </div>
+
+        <div className="hand">
+          {HAND.map((v) => {
+            const o = place(v);
+            const front = o === 0;
+            return (
+              <div
+                key={v}
+                id={front ? "hero-sheet" : undefined}
+                role={front ? "tabpanel" : undefined}
+                aria-labelledby={front ? `hero-tab-${v}` : undefined}
+                aria-hidden={!front}
+                data-back={front ? undefined : ""}
+                onClick={front ? undefined : () => setActive(v)}
+                className={cn("hand-sheet sheet", !front && "cursor-pointer select-none")}
+                style={{ "--o": o, "--a": Math.abs(o) } as React.CSSProperties}
+              >
+                {v === "original" ? <PrintedSheet marks={marks} /> : <AdaptedDocument assignment={top(v)} need={v} headingLevel={3} />}
               </div>
-              <div id="hero-sheet" ref={sheetRef} role="tabpanel" aria-labelledby={`hero-tab-${active}`} className="sheet min-h-0 flex-1 overflow-hidden rounded-none" tabIndex={0}>
-                <div data-version key={active} className={switched ? "version-in" : undefined}>
-                  {active === "original" ? (
-                    <div className="px-6 py-6 sm:px-9 sm:py-8">
-                      <p className="label !text-ink-3">Original assignment · grade {SAMPLE.grade} science</p>
-                      <OriginalDocument text={SAMPLE.text} barriers={barriers} className="mt-3 text-[0.98rem] text-ink-2" />
-                    </div>
-                  ) : (
-                    <AdaptedDocument assignment={SCIENCE[active]} need={active} headingLevel={3} />
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
+            );
+          })}
         </div>
 
-        <div className="py-10 lg:hidden">{caption}</div>
+        <div className="opening-readout" aria-live="polite">
+          {readout ? (
+            <>
+              <p className="text-ink-2">
+                Words per sentence:{" "}
+                <b className="tnum text-ink">
+                  {readout.before.toFixed(0)} <span aria-hidden>→</span>
+                  <span className="sr-only">to</span> {readout.after.toFixed(0)}
+                </b>
+                . Questions kept:{" "}
+                <b className="tnum text-ink">
+                  {readout.kept} of {readout.total}
+                </b>
+                .
+              </p>
+              <Link href={`/studio?need=${active}`} className="btn btn-ghost btn-sm">
+                Open this version <ArrowRight className="size-4" aria-hidden />
+              </Link>
+            </>
+          ) : (
+            <p className="text-ink-2">The same worksheet, four ways in. Pick one.</p>
+          )}
+        </div>
       </div>
     </section>
   );

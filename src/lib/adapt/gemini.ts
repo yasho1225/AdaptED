@@ -1,10 +1,17 @@
 import "server-only";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import { GEMINI_RESPONSE_SCHEMA } from "./schema";
 
-const PRIMARY_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
-/** Used if the primary model id is retired or unavailable for this key. */
-const FALLBACK_MODEL = "gemini-flash-latest";
+/**
+ * Tried in order. The next one is used when a model is retired, closed to this key, busy, over its
+ * limit (each model has its own), or too slow. 2.5 works with the team's key, but Google has
+ * closed it to accounts that never used it, so newer models stand behind it.
+ */
+const MODELS = [...new Set([process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash", "gemini-3.6-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"])];
+/** One call may take this long before the next model gets a turn. */
+const CALL_MS = 35_000;
+/** Not worth starting a call with less time than this. */
+const MIN_CALL_MS = 6_000;
 
 export class GeminiError extends Error {
   constructor(
@@ -25,7 +32,7 @@ function classify(error: unknown): GeminiError {
   }
   if (status === 403 || /quota|billing|permission/i.test(text)) return new GeminiError(text, "quota");
   if (status === 404 || /not found|is not supported|unknown model/i.test(text)) return new GeminiError(text, "not_found");
-  if ((status && status >= 500) || /unavailable|overloaded|deadline|timeout|econnreset|fetch failed/i.test(text)) {
+  if ((status && status >= 500) || /unavailable|overloaded|deadline|time(?:d )?out|abort|econnreset|fetch failed/i.test(text)) {
     return new GeminiError(text, "transient");
   }
   return new GeminiError(text, "other");
@@ -46,23 +53,24 @@ function getClient(): GoogleGenAI {
 export interface JsonCallOptions {
   system: string;
   user: string;
-  temperature?: number;
   maxOutputTokens?: number;
-  thinkingBudget?: number;
+  /** When the whole request must be done (epoch ms). */
+  deadline?: number;
   schema?: unknown;
 }
 
-async function callOnce(model: string, opts: JsonCallOptions): Promise<unknown> {
+async function callOnce(model: string, opts: JsonCallOptions, timeoutMs: number): Promise<unknown> {
   const response = await getClient().models.generateContent({
     model,
     contents: [{ role: "user", parts: [{ text: opts.user }] }],
     config: {
       systemInstruction: opts.system,
-      temperature: opts.temperature ?? 0.4,
       maxOutputTokens: opts.maxOutputTokens ?? 16384,
       responseMimeType: "application/json",
       responseJsonSchema: opts.schema ?? GEMINI_RESPONSE_SCHEMA,
-      thinkingConfig: { thinkingBudget: opts.thinkingBudget ?? 2048 },
+      // Gemini 3 and later take a level; 2.5 takes a token budget. Sending the wrong one is an error.
+      thinkingConfig: /gemini-2\./.test(model) ? { thinkingBudget: 1024 } : { thinkingLevel: ThinkingLevel.LOW },
+      abortSignal: AbortSignal.timeout(timeoutMs),
     },
   });
   const text = response.text?.trim();
@@ -74,25 +82,21 @@ async function callOnce(model: string, opts: JsonCallOptions): Promise<unknown> 
   }
 }
 
-/** Call Gemini for structured JSON with one transient retry and model fallback. Returns parsed JSON + model id. */
+/** Call Gemini for structured JSON, moving down the model list until one answers or time runs out. */
 export async function generateJson(opts: JsonCallOptions): Promise<{ data: unknown; model: string }> {
-  let model = PRIMARY_MODEL;
+  const deadline = opts.deadline ?? Date.now() + 50_000;
   let lastError: GeminiError | null = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (const model of MODELS) {
+    const left = deadline - Date.now();
+    if (left < MIN_CALL_MS) break;
     try {
-      return { data: await callOnce(model, opts), model };
+      return { data: await callOnce(model, opts, Math.min(CALL_MS, left)), model };
     } catch (e) {
       lastError = classify(e);
-      if (lastError.kind === "not_found" && model !== FALLBACK_MODEL) {
-        model = FALLBACK_MODEL;
-        continue;
-      }
-      if (lastError.kind === "transient" && attempt === 0) {
-        await new Promise((r) => setTimeout(r, 700));
-        continue;
-      }
-      break;
+      console.warn(`[gemini] ${model}: ${lastError.kind}`);
+      // A bad key fails the same way on every model.
+      if (/api.?key/i.test(lastError.message)) break;
     }
   }
-  throw lastError ?? new GeminiError("Unknown model failure", "other");
+  throw lastError ?? new GeminiError("Ran out of time", "transient");
 }
