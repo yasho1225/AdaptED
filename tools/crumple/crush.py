@@ -10,7 +10,7 @@ from numba import njit
 from scipy.spatial import Delaunay
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "out"
-SEED = 11
+SEED = 4
 WIDTH, HEIGHT = 1.0, 1.294  # letter paper
 SPACING = 0.0245
 FRAMES, STEPS = 84, 42

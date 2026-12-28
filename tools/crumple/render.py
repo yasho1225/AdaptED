@@ -1,4 +1,4 @@
-"""Usage: python render.py <outDir> [frame,frame...]. Renders the crush backwards, from ball (0) to flat."""
+"""Usage: python render.py <outDir> [frame,frame...]. Renders the crush backwards: a crumpled worksheet being opened."""
 import math
 import os
 import sys
@@ -37,7 +37,7 @@ def facets():
     image = bpy.data.images.new("facets", k, rows, float_buffer=True, is_data=True)
     image.pixels.foreach_set(np.repeat(((height - height.min()) / span)[::-1][:, :, None], 4, 2).astype(np.float32).ravel())
     image.update()
-    return image, span
+    return image, span, (height - height.mean())[::-1]
 
 
 mesh = bpy.data.meshes.new("sheet")
@@ -65,7 +65,7 @@ surface.inputs["Roughness"].default_value = 0.62
 surface.inputs["Specular IOR Level"].default_value = 0.25
 through = nodes.new("ShaderNodeBsdfTranslucent")
 mix = nodes.new("ShaderNodeMixShader")
-mix.inputs[0].default_value = 0.22
+mix.inputs[0].default_value = 0.12
 # Print on the front, blank paper on the back.
 print_ = nodes.new("ShaderNodeTexImage")
 print_.image = bpy.data.images.load(f"{OUT}/worksheet.png")
@@ -76,7 +76,7 @@ side.data_type = "RGBA"
 side.inputs[7].default_value = (0.93, 0.92, 0.89, 1)
 links.new(geometry.outputs["Backfacing"], side.inputs[0])
 links.new(print_.outputs[0], side.inputs[6])
-facet_image, facet_span = facets()
+facet_image, facet_span, relief = facets()
 facet = nodes.new("ShaderNodeTexImage")
 facet.image = facet_image
 facet.interpolation = "Cubic"
@@ -112,15 +112,15 @@ def lamp(at, size, power, colour):
     return light
 
 
-key = lamp((-1.9, 1.9, 1.5), 0.7, 74, (1, 0.955, 0.89))
-lamp((2.3, -0.4, 1.6), 2.2, 7, (0.86, 0.92, 1))
-behind = lamp((1.5, 1.1, -1.3), 0.9, 150, (1, 0.78, 0.36))
+# Daylight from one large window, up and to the left, in a white room.
+window = lamp((-2.2, 2.4, 2.6), 2.4, 120, (1, 0.985, 0.96))
+lamp((2.6, 0.2, 2.2), 3, 16, (0.96, 0.98, 1))
 front = lamp((0, 0.6, 5), 3, 0, (1, 1, 1))
 world = bpy.data.worlds.new("room")
 scene.world = world
 world.use_nodes = True
-world.node_tree.nodes["Background"].inputs[0].default_value = (0.05, 0.052, 0.058, 1)
-world.node_tree.nodes["Background"].inputs[1].default_value = 0.5
+world.node_tree.nodes["Background"].inputs[0].default_value = (1, 1, 1, 1)
+world.node_tree.nodes["Background"].inputs[1].default_value = 0.22
 
 lens = bpy.data.cameras.new("camera")
 camera = bpy.data.objects.new("camera", lens)
@@ -143,9 +143,8 @@ scene.render.image_settings.color_mode = "RGBA"
 scene.view_settings.view_transform = "Standard"
 scene.render.use_persistent_data = True
 
-# The flat sheet fills 82% of the picture's height, which is where the live sheet takes over; the ball fills 70%.
-far = H / 0.82 / 2 / math.tan(FIELD_OF_VIEW / 2)
-near = 2 * np.linalg.norm(steps[-1], axis=1).max() / 0.70 / 2 / math.tan(FIELD_OF_VIEW / 2)
+# The flat sheet fills 82% of the picture's height, which is where the live sheet takes over.
+distance = H / 0.82 / 2 / math.tan(FIELD_OF_VIEW / 2)
 
 
 def turn(axis, angle):
@@ -156,19 +155,23 @@ def turn(axis, angle):
 ease = lambda t: t * t * (3 - 2 * t)  # noqa: E731
 last = len(steps) - 1
 lying = np.c_[points - [W / 2, H / 2], np.zeros(len(points))]
+# The same facets, as real bumps in a sheet that has been opened but not yet pressed flat.
+at = np.clip((points / [W, H] * [relief.shape[1], relief.shape[0]]).astype(int), 0, [relief.shape[1] - 1, relief.shape[0] - 1])
+wrinkled = lying + np.c_[np.zeros((len(points), 2)), relief[at[:, 1], at[:, 0]] * 2.2]
 for frame in WANT:
     t = frame / last
     tilt = 1 - ease(t)
     shape = steps[last - frame]
     shape = (shape - shape.mean(0) * (1 - t)) @ (turn("y", -0.5 * tilt) @ turn("x", 0.42 * tilt) @ turn("z", 0.35 * tilt)).T
-    # The last third also presses the sheet flat and evens out the light.
-    press = ease(min(1, max(0, (t - 0.62) / 0.36)))
-    shape = shape * (1 - press) + lying * press
-    crumple.inputs["Distance"].default_value = facet_span * (1 - 0.72 * press)
-    front.energy, key.energy, behind.energy = 235 * press, 74 - 30 * press, 150 * (1 - press)
+    # Hands pull the sheet open into a wrinkled one, then smooth it.
+    pull = ease(min(1, max(0, (t - 0.22) / 0.5)))
+    press = ease(min(1, max(0, (t - 0.66) / 0.33)))
+    shape = shape * (1 - pull) + (wrinkled * (1 - press) + lying * press) * pull
+    crumple.inputs["Distance"].default_value = facet_span * (0.85 - 0.6 * press)
+    front.energy, window.energy = 150 * press, 120 - 50 * press
     mesh.vertices.foreach_set("co", shape.ravel())
-    mesh.attributes["crease_edge"].data.foreach_set("value", np.clip((sharp - 0.35) * 0.8, 0, 0.9) * (1 - press))
+    mesh.attributes["crease_edge"].data.foreach_set("value", np.clip((sharp - 0.35) * 0.8, 0, 0.9) * (1 - pull))
     mesh.update()
-    camera.location = (0, 0, near + (far - near) * t)
+    camera.location = (0, 0, distance)
     scene.render.filepath = f"{OUT}/frames/{frame:03d}.png"
     bpy.ops.render.render(write_still=True)

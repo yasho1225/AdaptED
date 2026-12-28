@@ -1,6 +1,6 @@
 # The crumpled worksheet
 
-Makes the pictures in `public/crumple/`: AdaptED's own science sample, crushed into a ball and played backwards, so it opens as the home page is scrolled. Everything is made here in code; no outside images or models are used.
+Makes the pictures in `public/crumple/`: AdaptED's own science sample, crushed into a ball and played backwards. The site uses the second half, from half open to flat. Everything is made here in code; no outside images or models are used.
 
 ```bash
 uv venv -p 3.13 .venv && uv pip install -p .venv/bin/python bpy==5.2.6 numba scipy pillow

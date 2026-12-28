@@ -273,12 +273,12 @@
   .t-head {
     font-size: clamp(2rem, 1.5rem + 2vw, 3.25rem);
   }
-  /* Section openers, sized to follow the first screen's headline. */
+  /* Section openers. */
   .t-big {
-    font-size: clamp(2.5rem, 1.3rem + 4.6vw, 5.5rem);
+    font-size: clamp(2.125rem, 1.5rem + 2.4vw, 3.75rem);
     font-weight: 500;
-    letter-spacing: -0.04em;
-    line-height: 1.02;
+    letter-spacing: -0.03em;
+    line-height: 1.08;
   }
   .t-lead {
     font-size: clamp(1.25rem, 1.1rem + 0.5vw, 1.5rem);
@@ -503,32 +503,39 @@
 
 /*
  * The opening. The section is taller than the screen and its stage sticks, so scrolling runs it:
- * use-opening.ts sets --open (ball to flat), --swap (picture to live sheet), --marked and --deal, 0 to 1.
+ * use-opening.ts sets --open (crumpled to flat), --swap (picture to live sheet), --marked and --deal, 0 to 1.
  * Without them (Calm mode) the stage is an ordinary block that shows the end.
  */
 .opening {
   --open: 0;
+  --move: 0;
   --swap: 0;
   --marked: 0;
   --deal: 0;
-  --title: min(11.2vw, 19svh);
   --card: clamp(24rem, 60svh, 34rem);
   --top: 8.75rem;
   --step: calc(var(--card) * 0.52);
+  --edge: max(2rem, (100vw - 76rem) / 2 + 2rem);
+  /* Where the sheet lies before it moves to the middle: in the right half, beside the headline. */
+  --from-x: min(23vw, 19rem);
+  --from-y: calc(50svh + 2rem - var(--top) - var(--card) * 0.6473);
   position: relative;
-  height: 320svh;
+  height: 260svh;
 }
 @media (max-width: 1023px) {
+  /* On narrow screens it lies under the headline and runs off the bottom edge. */
   .opening {
-    --title: 14.6vw;
     --card: min(80vw, 56svh);
     --step: calc(var(--card) * 0.42);
+    --from-x: 0px;
+    --from-y: calc(27.5rem - var(--top));
   }
 }
 @media (max-width: 639px) {
   .opening {
     --card: min(80vw, 54svh);
     --top: 11.25rem;
+    --from-y: calc(24rem - var(--top));
   }
 }
 .opening-stage {
@@ -538,49 +545,16 @@
   margin-top: -4rem;
   overflow: clip;
 }
-.lamp {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(min(52rem, 74vw) min(40rem, 38svh) at 50% 55%, rgb(255 214 130 / 0.13), transparent);
-}
-.opening-title {
-  position: absolute;
-  inset: 0;
-  font-size: var(--title);
-  font-weight: 500;
-  letter-spacing: -0.045em;
-  line-height: 1;
-  opacity: calc(1 - var(--open) * 3.2);
-}
-.opening-title > span {
-  position: absolute;
-  white-space: nowrap;
-}
-.opening-line-1 {
-  top: 5rem;
-  left: 2.5vw;
-  translate: calc(var(--open) * -18vw) 0;
-}
-.opening-line-2 {
-  bottom: 2.2rem;
-  right: 2.5vw;
-  translate: calc(var(--open) * 18vw) 0;
-}
 .opening-intro {
   position: absolute;
-  bottom: 2.5rem;
-  left: 3vw;
+  top: calc(50% + 2rem);
+  left: var(--edge);
   z-index: 12;
-  width: min(23vw, 22rem);
-  opacity: calc(1 - var(--open) * 5);
+  translate: 0 -50%;
+  opacity: calc(1 - var(--open) * 4);
 }
-/*
- * The picture's frame: the flat sheet fills 82% of its height, so it lands exactly on the live one.
- * The ball starts midway between the headline's two lines (--rest) and moves there as it opens.
- */
+/* The picture's frame: the flat sheet fills 82% of its height, so it lands exactly on the live one. */
 .opening-paper {
-  --rest: calc((100svh + 2.8rem) / 2 - var(--top) - var(--card) * 0.6473);
   position: absolute;
   top: calc(var(--top) + var(--card) * 0.6473);
   left: 50%;
@@ -590,7 +564,7 @@
   pointer-events: none;
   z-index: 11;
   opacity: calc(1 - var(--swap));
-  transform: translateY(calc(var(--rest) * (1 - var(--open)))) scale(calc(var(--small, 0.94) + (1 - var(--small, 0.94)) * var(--open)));
+  transform: translate(calc(var(--from-x) * (1 - var(--move))), calc(var(--from-y) * (1 - var(--move))));
 }
 .opening-paper :is(img, canvas) {
   position: absolute;
@@ -604,9 +578,9 @@
 .opening-count {
   position: absolute;
   top: 38%;
-  left: 3vw;
-  width: calc((100vw - var(--card)) / 2 - 6vw);
-  font-size: clamp(1.75rem, 3.1vw, 3.25rem);
+  left: var(--edge);
+  width: calc((100vw - var(--card)) / 2 - var(--edge) - 2rem);
+  font-size: clamp(1.5rem, 2.3vw, 2.25rem);
   font-weight: 500;
   letter-spacing: -0.025em;
   line-height: 1.12;
@@ -669,7 +643,7 @@
 .opening[data-stage="dealt"] .hand-sheet {
   transition: transform 800ms var(--ease-expo);
 }
-/* Behind the front sheet until the hand is dealt. Sheets further back sit further from the lamp. */
+/* Behind the front sheet until the hand is dealt. Sheets further back sit further from the light. */
 .hand-sheet[data-back] {
   opacity: min(var(--deal) * 12, 1);
 }
@@ -720,25 +694,10 @@
     font-size: 1.6rem;
     text-align: center;
   }
-  .opening-line-1 {
-    left: 5vw;
-  }
-  .opening-line-2 {
-    left: 5vw;
-    right: auto;
-    top: calc(5rem + var(--title));
-    bottom: auto;
-  }
-  /* Here the ball starts between the headline and the button. */
-  .opening-paper {
-    --rest: calc((5rem + var(--title) * 2 + 100svh - 9rem) / 2 - var(--top) - var(--card) * 0.6473);
-    --small: 0.86;
-  }
   .opening-intro {
-    left: 5vw;
-    right: 5vw;
-    bottom: 1.5rem;
-    width: auto;
+    top: 6rem;
+    inset-inline: 1.25rem;
+    translate: none;
   }
 }
 /* Calm mode: no pinning and no opening. The headline, then the finished hand. */
@@ -755,22 +714,18 @@
   padding-top: 3.5rem;
   text-align: center;
 }
-[data-calm="true"] :is(.opening-title, .opening-title > span, .opening-intro, .opening-tabs, .hand) {
+[data-calm="true"] :is(.opening-intro, .opening-tabs, .hand) {
   position: relative;
   inset: auto;
   width: auto;
 }
-[data-calm="true"] .opening-title {
-  font-size: clamp(2.75rem, 1.7rem + 4.4vw, 5.25rem);
-  line-height: 1.08;
-}
-[data-calm="true"] .opening-title > span {
-  display: inline-block;
-}
 [data-calm="true"] .opening-intro {
-  max-width: 36rem;
-  margin: 1.25rem auto 2.5rem;
+  margin: 0 auto 2.5rem;
+  translate: none;
   padding-inline: 1rem;
+}
+[data-calm="true"] .opening-intro p {
+  margin-inline: auto;
 }
 [data-calm="true"] :is(.opening-paper, .opening-count) {
   display: none;
@@ -795,25 +750,23 @@
   min-height: min(52rem, 100svh);
   padding-block: 6rem;
   overflow: clip;
-  background: radial-gradient(44rem 36rem at 76% 50%, rgb(255 214 130 / 0.12), transparent 70%);
 }
 .closing-paper {
   position: absolute;
   top: 50%;
-  right: -4vw;
-  width: min(64vw, 56rem);
+  right: max(0rem, (100vw - 76rem) / 2 - 2rem);
+  width: min(46vw, 38rem);
   translate: 0 -50%;
 }
 @media (max-width: 1023px) {
   .closing {
     padding-block: 0 5rem;
-    background: radial-gradient(70vw 60vw at 50% 28%, rgb(255 214 130 / 0.13), transparent 70%);
   }
   .closing-paper {
     position: static;
     justify-self: center;
-    width: min(112vw, 40rem);
-    margin: -2rem -6vw -3rem;
+    width: min(92vw, 34rem);
+    margin: 0;
     translate: none;
   }
 }

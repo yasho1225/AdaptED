@@ -16,7 +16,7 @@ PAPER = np.array([0xFB, 0xFA, 0xF7])  # --sheet in globals.css
 def frame(step):
     """The last third brightens to the live sheet's own white, so the change from picture to page doesn't show."""
     picture = Image.open(f"{OUT}/frames/{step:03d}.png").convert("RGBA")
-    t = min(1, max(0, (step / WANTED[-1] - 0.62) / 0.36))
+    t = min(1, max(0, (step / WANTED[-1] - 0.66) / 0.33))
     pixels = np.asarray(picture).astype(np.float32)
     pixels[..., :3] *= 1 + (PAPER / FLAT - 1) * t * t * (3 - 2 * t)
     return Image.fromarray(np.clip(pixels, 0, 255).astype(np.uint8), "RGBA")

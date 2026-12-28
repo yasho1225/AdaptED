@@ -1,5 +1,5 @@
 ---
-version: 5
+version: 6
 name: AdaptED
 description: A quiet dark room with paper on the desk. Neutral dark surfaces for what a teacher operates, warm white paper for what a student reads, one accent, highlighter yellow, and one typeface made to be easy to read.
 
@@ -26,13 +26,13 @@ rounded:
 
 # AdaptED: DESIGN.md
 
-Version 5 (December 2026) adds the opening and larger type. Version 4 keeps the dark ground and the highlighter yellow, and drops the navy, the slanted "chisel" shapes, and the condensed headline face. The tool has its own page.
+Version 6 (December 2026) makes the opening quieter: daylight on the paper, no glow, a headline beside it, and smaller section type. Version 4 keeps the dark ground and the highlighter yellow, and drops the navy, the slanted "chisel" shapes, and the condensed headline face. The tool has its own page.
 
 ## The idea
 
-One worksheet becomes a version for every learner. The site opens on a crumpled worksheet, the one a student gave up on. Scrolling opens it. Flat, it becomes the live page: the hard parts are highlighted, then it is dealt into its versions, like a hand of cards, and picking one brings it to the front. The same half-open sheet closes the page, and it opens again in the workspace while a new version is written.
+One worksheet becomes a version for every learner. The site opens on a crumpled worksheet, the one a student gave up on. It lies beside the headline in plain daylight, and scrolling smooths it out. Flat, it becomes the live page: the hard parts are highlighted, then it is dealt into its versions, like a hand of cards, and picking one brings it to the front. The same crumpled sheet closes the page, and it opens again in the workspace while a new version is written.
 
-It follows what the best sites on MotionSites share: one subject that fills the screen, a headline as large as the subject, very few words, and scrolling that changes the subject instead of sliding boxes in.
+It follows what the best sites on MotionSites share: one clear subject, very few words, and scrolling that changes the subject instead of sliding boxes in.
 
 Everything a student reads is **paper**. Everything a teacher operates is **dark**. The paper is the brightest thing on any screen, so it is what people look at.
 
@@ -44,7 +44,7 @@ Everything a student reads is **paper**. Everything a teacher operates is **dark
 
 ## Type
 
-Atkinson Hyperlegible Next everywhere, from the Braille Institute. Headlines are weight 500 with tight tracking, up to 11vw on the first screen and 5.5rem on the others; controls 600; reading text 400. Nothing under 13px.
+Atkinson Hyperlegible Next everywhere, from the Braille Institute. Headlines are weight 500 with tight tracking, up to 5.25rem on the first screen and 3.75rem on the others; controls 600; reading text 400. Nothing under 13px.
 
 ## Pages
 

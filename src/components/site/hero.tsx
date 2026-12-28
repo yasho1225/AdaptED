@@ -46,7 +46,7 @@ function PrintedSheet({ marks }: { marks: { start: number; end: number }[] }) {
 }
 
 /**
- * First screen: a crumpled worksheet that opens as the page is scrolled. Flat, it becomes the real
+ * First screen: a crumpled worksheet that is smoothed out as the page is scrolled. Flat, it becomes the real
  * thing: its barriers are marked, then it is dealt into its four versions, like a hand of cards.
  * Picking a version brings that sheet to the front, and the line under the hand gives the numbers
  * AdaptED's own code measured for it. Calm mode starts at the end, with nothing to scroll through.
@@ -83,20 +83,18 @@ export function Hero() {
   return (
     <section ref={section} id="top" aria-labelledby="hero-heading" className="opening">
       <div className="opening-stage">
-        <div aria-hidden className="lamp" />
-
-        <h1 id="hero-heading" className="opening-title">
-          <span className="opening-line-1">One lesson.</span> <span className="opening-line-2">Every learner.</span>
-        </h1>
         <div className="opening-intro">
-          <p className="t-lead text-ink-2">Paste in any assignment and get a version your student can use.</p>
-          <Link href="/studio" className="btn btn-brand mt-5 px-6 text-lg">
+          <h1 id="hero-heading" className="t-display">
+            One lesson. <span className="block">Every learner.</span>
+          </h1>
+          <p className="t-lead mt-5 max-w-[34ch] text-ink-2">Paste in any assignment and get a version your student can use, with the same goals.</p>
+          <Link href="/studio" className="btn btn-brand mt-7 px-6 text-lg">
             Adapt an assignment <ArrowRight className="size-4" aria-hidden />
           </Link>
         </div>
 
         <div aria-hidden className="opening-paper">
-          {/* The first picture is in the page itself, so the ball is there before any script runs. */}
+          {/* The first picture is in the page itself, so the sheet is there before any script runs. */}
           <picture>
             <source media="(max-width: 639px)" srcSet={frameUrl(0, true)} />
             <img src={frameUrl(0)} alt="" width={1000} height={1250} fetchPriority="high" />

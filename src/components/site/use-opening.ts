@@ -4,17 +4,17 @@ import { useEffect, type RefObject } from "react";
 import { FRAMES, frameUrl } from "./opening-frames";
 
 /** Where each part of the opening starts and ends, as a share of the scroll. */
-const OPEN = [0.02, 0.56] as const;
-const SWAP = [0.55, 0.62] as const;
-const MARK = [0.62, 0.76] as const;
-const DEAL = [0.8, 0.98] as const;
+const OPEN = [0.01, 0.46] as const;
+const SWAP = [0.45, 0.52] as const;
+const MARK = [0.52, 0.7] as const;
+const DEAL = [0.76, 0.97] as const;
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 const part = (p: number, [a, b]: readonly [number, number]) => clamp((p - a) / (b - a));
 const ease = (t: number) => t * t * (3 - 2 * t);
 
 /**
- * Ties the opening to the scroll: the crumpled worksheet opens, the live sheet takes the picture's
+ * Ties the opening to the scroll: the crumpled worksheet is smoothed out, the live sheet takes the picture's
  * place, its barriers are marked, and the hand is dealt. The pictures load coarse to fine, so the
  * sheet can open before all of them have arrived. Does nothing in Calm mode.
  */
@@ -58,6 +58,7 @@ export function useOpening(section: RefObject<HTMLElement | null>, canvas: RefOb
       }
       const s = el.style;
       s.setProperty("--open", part(at, OPEN).toFixed(4));
+      s.setProperty("--move", ease(part(at, OPEN)).toFixed(4));
       s.setProperty("--swap", part(at, SWAP).toFixed(4));
       s.setProperty("--marked", part(at, MARK).toFixed(4));
       s.setProperty("--deal", ease(part(at, DEAL)).toFixed(4));

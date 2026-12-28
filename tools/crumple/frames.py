@@ -1,3 +1,3 @@
-"""Which of the 85 simulated steps become pictures. The count matches FRAMES in opening-frames.ts."""
-COUNT = 56
-WANTED = [round(i * 84 / (COUNT - 1)) for i in range(COUNT)]
+"""Which of the 85 simulated steps become pictures: from half open to flat. The count matches FRAMES in opening-frames.ts."""
+WANTED = list(range(34, 85))
+COUNT = len(WANTED)

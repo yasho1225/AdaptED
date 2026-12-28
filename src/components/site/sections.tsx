@@ -27,9 +27,9 @@ export function CloseCta() {
   return (
     <section aria-labelledby="close-heading" className="closing">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={frameUrl(18)} alt="" width={1000} height={1250} loading="lazy" className="closing-paper" />
+      <img src={frameUrl(4)} alt="" width={1000} height={1250} loading="lazy" className="closing-paper" />
       <div className="container-page relative">
-        <h2 id="close-heading" className="t-big max-w-[11ch]">
+        <h2 id="close-heading" className="t-big max-w-[14ch]">
           Open up your next lesson
         </h2>
         <p className="t-lead mt-6 text-ink-2">Free. No account. Nothing saved.</p>
